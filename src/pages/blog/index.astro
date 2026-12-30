@@ -1,0 +1,65 @@
+---
+import Base from '../../layouts/Base.astro'
+import Entries from '../../components/Entries.astro'
+import { posts } from '../../data'
+const all = await posts()
+---
+
+<Base title="Blog">
+  <div id="blog">
+    <div class="page-head blog-head">
+      <h1>Blog</h1>
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M15 15L21 21" />
+        </svg>
+        <input type="search" placeholder="Search articles and notes" aria-label="Search blog" />
+      </div>
+    </div>
+    <div id="results" aria-live="polite"></div>
+    {(['article', 'note'] as const).map((type) => {
+      const entries = all.filter((p) => p.data.type === type)
+      return (
+        entries.length > 0 && (
+          <section class="list-section">
+            <div class="section-bar">
+              <h2 class="eyebrow">{type === 'article' ? 'Articles' : 'Notes'}</h2>
+              <span class="section-count">{String(entries.length).padStart(2, '0')}</span>
+            </div>
+            <Entries entries={entries} />
+          </section>
+        )
+      )
+    })}
+  </div>
+</Base>
+<script>
+  const input = document.querySelector<HTMLInputElement>('input[type=search]')!
+  const results = document.querySelector('#results')!
+  let seq = 0
+  input.oninput = async () => {
+    const token = ++seq
+    const q = input.value.trim()
+    results.replaceChildren()
+    if (!q) return
+    try {
+      const path = '/pagefind/pagefind.js'
+      const index = await import(/* @vite-ignore */ path)
+      const hits = await index.search(q)
+      const pages = await Promise.all(
+        hits.results.slice(0, 10).map((hit: { data: () => Promise<unknown> }) => hit.data()),
+      )
+      if (token !== seq) return
+      results.textContent = pages.length ? 'Results: ' : 'No matches.'
+      for (const page of pages) {
+        const a = document.createElement('a')
+        a.href = page.url
+        a.textContent = page.meta.title
+        results.append(a)
+      }
+    } catch {
+      results.textContent = 'Search requires a production build.'
+    }
+  }
+</script>

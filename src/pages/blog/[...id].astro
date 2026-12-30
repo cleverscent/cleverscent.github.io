@@ -1,0 +1,147 @@
+---
+import { render } from 'astro:content'
+import 'katex/dist/katex.min.css'
+import Base from '../../layouts/Base.astro'
+import Links from '../../components/Links.astro'
+import Entries from '../../components/Entries.astro'
+import Reading from '../../layouts/Reading.astro'
+import { posts, papers, readTime, slug, person } from '../../data'
+export async function getStaticPaths() {
+  return (await posts()).map((entry) => ({ params: { id: entry.id }, props: { entry } }))
+}
+const { entry } = Astro.props
+const { data, id } = entry
+const { Content, headings } = await render(entry)
+const sections = headings.filter((h) => h.depth === 2 && h.slug !== 'references')
+const paper = (await papers()).find((p) => p.id === data.relatedPaper)
+const related = (await posts())
+  .filter((p) => p.id !== id && p.data.tags.some((t) => data.tags.includes(t)))
+  .slice(0, 3)
+const schema = {
+  '@type': 'BlogPosting',
+  headline: data.title,
+  author: { '@type': 'Person', name: person.name },
+  datePublished: data.date,
+}
+---
+
+<Base
+  title={data.title}
+  description={data.description}
+  image={'/post-' + id + '.png'}
+  schema={schema}
+>
+  <Reading title={data.title} sections={sections}>
+    <Fragment slot="info">
+      <div class="post-author">
+        <dt>Author</dt>
+        <dd>{person.name}</dd>
+      </div>
+      {data.date && (
+        <div>
+          <dt>Published</dt>
+          <dd>{data.date.toISOString().slice(0, 10)}</dd>
+        </div>
+      )}
+      {data.updated && (
+        <div>
+          <dt>Updated</dt>
+          <dd>{data.updated.toISOString().slice(0, 10)}</dd>
+        </div>
+      )}
+      <div class="post-time">
+        <dt>Read time</dt>
+        <dd>{readTime(entry.body)} min</dd>
+      </div>
+      {paper && (
+        <div class="post-resources">
+          <dt>{paper.data.short}</dt>
+          <dd>
+            <Links
+              links={Object.fromEntries(
+                Object.entries(paper.data.links).filter(([key]) =>
+                  ['Paper', 'Project', 'Code'].includes(key),
+                ),
+              )}
+            />
+          </dd>
+        </div>
+      )}
+      {data.tags.length > 0 && (
+        <div class="post-topics">
+          <dt>Topics</dt>
+          <dd>
+            {data.tags.map((t) => (
+              <a href={'/blog/tags/' + slug(t) + '/'}>{t}</a>
+            ))}
+          </dd>
+        </div>
+      )}
+    </Fragment>
+    <Content />
+    <footer class="post-end" data-pagefind-ignore>
+      <div class="tags">
+        {data.tags.map((t) => (
+          <a href={'/blog/tags/' + slug(t) + '/'}>{t}</a>
+        ))}
+      </div>
+      {data.type === 'article' && (
+        <details>
+          <summary>Cite this post</summary>
+          <pre>{'@misc{bu-' + id + ',\n  author = {Bu, Hyungjune},\n  title = {' + data.title + '},\n  url = {' + new URL(Astro.url.pathname, Astro.site) + '}\n}'}</pre>
+        </details>
+      )}
+      <a class="back-link" href={'mailto:' + person.email}>
+        Send feedback ↗
+      </a>
+    </footer>
+  </Reading>
+  {related.length > 0 && (
+    <section class="related-section">
+      <div class="section-bar">
+        <h2 class="eyebrow">Related writing</h2>
+      </div>
+      <Entries entries={related} />
+    </section>
+  )}
+</Base>
+<script>
+  const preview = document.createElement('div')
+  preview.id = 'cite-preview'
+  preview.hidden = true
+  document.body.append(preview)
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(
+    'article a[href^="#ref-"],article a[data-footnote-ref]',
+  )) {
+    const text =
+      link.title || document.getElementById(decodeURIComponent(link.hash.slice(1)))?.textContent
+    if (!text) continue
+    link.removeAttribute('title')
+    function display() {
+      preview.textContent = text!
+      preview.hidden = false
+      const rect = link.getBoundingClientRect()
+      preview.style.left =
+        Math.max(8, Math.min(rect.left, innerWidth - preview.offsetWidth - 10)) + 'px'
+      preview.style.top =
+        (rect.bottom + preview.offsetHeight + 12 > innerHeight
+          ? rect.top - preview.offsetHeight - 8
+          : rect.bottom + 8) + 'px'
+    }
+    link.onpointerenter = display
+    link.onfocus = display
+    link.onpointerleave = link.onblur = () => {
+      preview.hidden = true
+    }
+  }
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') preview.hidden = true
+  })
+  addEventListener(
+    'scroll',
+    () => {
+      preview.hidden = true
+    },
+    { passive: true },
+  )
+</script>

@@ -1,0 +1,29 @@
+---
+import Base from '../../../layouts/Base.astro'
+import Entries from '../../../components/Entries.astro'
+import { posts, slug } from '../../../data'
+export async function getStaticPaths() {
+  const all = await posts()
+  return [...new Set(all.flatMap((p) => p.data.tags))].map((tag) => ({
+    params: { tag: slug(tag) },
+    props: { tag, entries: all.filter((p) => p.data.tags.includes(tag)) },
+  }))
+}
+const { tag, entries } = Astro.props
+---
+
+<Base title={tag}>
+  <div id="blog">
+    <div class="page-head">
+      <a class="back-link" href="/blog/">← Blog</a>
+      <h1>{tag}</h1>
+    </div>
+    <section class="list-section">
+      <div class="section-bar">
+        <h2 class="eyebrow">Writing</h2>
+        <span class="section-count">{String(entries.length).padStart(2, '0')}</span>
+      </div>
+      <Entries {entries} />
+    </section>
+  </div>
+</Base>

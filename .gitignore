@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.astro/
+private/
+.env*
+test-results/
+playwright-report/
+src/content/blog/local-*/
+previews/
+public/cv.pdf
+public/cossy.bib
+*.pem
+*.key

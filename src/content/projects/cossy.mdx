@@ -1,0 +1,77 @@
+import Demo from '../../components/Demo'
+import Figure from '../../components/Figure.astro'
+import PaperResults from '../../components/PaperResults.astro'
+import PaperTable from '../../components/PaperTable.astro'
+
+A system prompt can change a model’s next-token probabilities even when the model still generates an answer that violates the instruction. **CoSSy** uses this shift in the model’s predictions as a training signal. We compare a frozen model’s predictions with and without the system prompt, amplify the shift and train a copy of the model to match the resulting distribution.
+
+The student learns from one self-generated response per prompt pair, without external reference answers or preference labels. Across three instruction-tuned models, CoSSy improved [IFBench Strict accuracy](#experiments) by 9.11 to 13.11 percentage points and raised multi-turn adherence on SysBench. At inference, the student uses standard autoregressive decoding.
+
+## Motivation
+
+A system prompt calls for a one-word answer. The user asks for a detailed explanation. Even if the model goes on to explain, the system prompt may have made it more likely to stop after the first word. We can measure that change by asking the model to predict the next token twice, with and without the rule.
+
+Context-aware decoding (CAD) amplifies this difference as the model writes. That requires two forward passes per token and a separate key–value cache for each version of the prompt. **Could we move that comparison into training?**
+
+## Method
+
+<Figure number={1} src="/images/overview.png" alt="A frozen model scores the same partial answer with and without a system prompt. A student learns from the contrast and answers using the original prompt." caption="The frozen model supplies the training targets. At inference, the student reads the system prompt and uses a single cache." />
+
+**Construct the target.** We freeze the original model and sample one response with the system prompt in place. At each position $t$, we keep the user message and the partial answer fixed. We compute the logits with the system prompt ($z_t^+$) and without it ($z_t^-$). Two passes over the saved response give us both sets of scores at every position.
+
+$$
+q_t = \operatorname{softmax}\!\big(z_t^+ + \beta(z_t^+ - z_t^-)\big)
+$$
+
+The strength $\beta$ controls how far we extend the shift induced by the prompt. At zero, the target matches the original model’s prediction with the prompt. A positive value can put a different token in first place.
+
+<Demo client:load />
+
+**Train the student.** The student starts as a copy of the frozen model. It sees the system prompt because the rule may change with each request. For a saved answer of $T$ tokens, we minimize the average reverse KL divergence between the student’s predictions $p_{\theta,t}$ and the targets $q_t$.
+
+$$
+\mathcal L = \frac{1}{T}\sum_{t=1}^T
+D_{\mathrm{KL}}(p_{\theta,t}\,\|\,q_t)
+$$
+
+The sampled answer tells us where to make each comparison. The target can favor stopping even at a position where the original model kept writing. See <a href={props.paper + '#page=4'}>Section 3.2</a> for the full objective and <a href={props.paper + '#page=16'}>Algorithm 1</a> for the training procedure.
+
+## Experiments
+
+We trained Qwen3-4B-Instruct-2507, Llama-3.2-3B-Instruct and Qwen2.5-14B-Instruct on 51,200 single-turn examples each. We chose the contrast strength for each model on a development split of Multifaceted-Bench and kept it fixed for the other benchmarks. For IFBench, we moved the output constraints into the system prompt and used the original verifiers (<a href={props.paper + '#page=16'}>Appendix B.1</a>).
+
+On **Multifaceted-Bench**, CoSSy improved the mean score by **8.3% over Base** and **4.3% over Self-DPO**. On **IFBench Strict**, the gain over Base was **49.7%**. We calculated these relative gains after averaging scores across three runs and three models, before rounding for display.
+
+<PaperResults paper={props.paper} />
+
+On Llama-3.2-3B, direct CAD scored 31.67% on IFBench Strict, ahead of CoSSy’s 28.67%. On SysBench, which tests five-turn conversations, CoSSy improved the session score on all three models. Direct CAD fell below Base on both Qwen models.
+
+## Analysis
+
+### What makes a useful teacher?
+
+We used Qwen3-Next-80B-A3B-Instruct to teach two copies of Qwen3-4B, keeping the response prefixes and loss fixed. Switching from the teacher’s ordinary prediction to its contrast raised IFBench Strict accuracy by 11 percentage points. The 4B model’s own contrast gave the highest student score in this comparison.
+
+<PaperTable
+  caption="Qwen3-4B trained with different targets"
+  columns={['Training target', 'IFBench Strict', 'SysBench SSR']}
+  rows={[
+    ['80B prediction', '22.33%', '33.96%'],
+    ['80B contrast', '33.33%', '39.64%'],
+    ['4B contrast (CoSSy)', '36.00%', '40.48%'],
+  ]}
+/>
+
+*<a href={props.paper + '#page=7'}>Table 3</a>. Each row uses the first run of that method. SSR measures consecutive successful turns from the start of a conversation.*
+
+### Which predictions change?
+
+We replayed the original Qwen3-4B’s IFBench answers and examined positions where the model and its contrastive target favored different tokens. CoSSy raised the odds of the target’s choice relative to the original model’s choice at **81.4%** of those positions, averaged per answer. A small shift counts even if the winning token stays the same. Across all positions, the top token changed **24.2%** of the time (<a href={props.paper + '#page=7'}>Table 5</a>, <a href={props.paper + '#page=25'}>Table 19</a>).
+
+### Does the student learn a fixed strength?
+
+Qwen3-4B trained with $\beta=6$. How closely can direct CAD reproduce the trained student’s predictions on its own IFBench answers? Compared with zero contrast, the best single strength reduced the total Jensen–Shannon divergence by 19.7%. Fitting a separate strength at each token reduced it by 49.2%. Even this more flexible fit leaves over half the divergence unexplained (<a href={props.paper + '#page=30'}>Table 22</a>).
+
+## Limitations
+
+CoSSy learns from fixed prefixes, so training can miss situations the student encounters after changing an answer. The contrast can also amplify mistakes. On IHEval safety tasks with conflicting instructions, Qwen3-4B fell from 19.44% to 12.72% while the other two models improved (<a href={props.paper + '#page=33'}>Table 27</a>).

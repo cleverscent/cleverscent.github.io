@@ -1,0 +1,161 @@
+---
+import { benchmarks, models } from '../data/cossy-results'
+
+interface Props {
+  paper: string
+}
+const { paper } = Astro.props
+
+function difference(base: number, trained: number, percent: boolean) {
+  const change = trained - base
+  const sign = change < 0 ? '−' : change > 0 ? '+' : ''
+  return sign + Math.abs(change).toFixed(2) + (percent ? ' pp' : '')
+}
+---
+
+<fieldset class="benchmarks">
+  <legend>Compare benchmarks</legend>
+  {benchmarks.map(({ name, measure, description, table, lowerIsBetter, scores }, i) => (
+    <Fragment>
+      <label>
+        <input type="radio" name="benchmark" checked={i === 0} aria-controls={'metric-' + i} />
+        {name}
+      </label>
+      <div class="result" id={'metric-' + i}>
+        <div class="table-scroll">
+          <table aria-label={name + ' ' + measure}>
+            <caption>
+              {measure} · {lowerIsBetter ? 'Lower' : 'Higher'} is better
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Base</th>
+                <th scope="col">CoSSy</th>
+                <th scope="col">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((model, j) => (
+                <tr>
+                  <th scope="row">{model}</th>
+                  <td>{scores.Base[j][0].toFixed(2) + (table === 2 ? '%' : '')}</td>
+                  <td>
+                    <strong>{scores.CoSSy[j][0].toFixed(2) + (table === 2 ? '%' : '')}</strong>
+                  </td>
+                  <td>{difference(scores.Base[j][0], scores.CoSSy[j][0], table === 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          {description} Means over three runs.{' '}
+          <a href={paper + '#page=' + (table === 1 ? 5 : 6)}>Table {table}</a>.
+        </p>
+        <details>
+          <summary>Compare all nine methods on {name}</summary>
+          <div class="table-scroll">
+            <table>
+              <caption>
+                {measure} {table === 2 && '(%)'} · Mean ± sample SD
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Method</th>
+                  {models.map((model) => (
+                    <th scope="col">{model}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(scores).map(([method, values]) => (
+                  <tr>
+                    <th scope="row">{method}</th>
+                    {values.map(([mean, sd]) => (
+                      <td>
+                        {mean.toFixed(2)}
+                        <span class="variation">±{sd.toFixed(3)}</span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Base and CAD use three evaluations. Each trained method uses three training runs. Sample
+            standard deviations come from <a href={paper + '#page=35'}>Table {table + 30}</a>.
+          </p>
+        </details>
+      </div>
+    </Fragment>
+  ))}
+</fieldset>
+
+<style>
+  .benchmarks {
+    min-width: 0;
+    margin: 24px 0 32px;
+    padding: 0;
+    border: 0;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1fr;
+    column-gap: 12px;
+    font: 500 0.91rem/1.5 var(--sans);
+  }
+  legend {
+    padding: 0;
+    font-weight: 650;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 0;
+    gap: 7px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  input {
+    flex: none;
+    accent-color: var(--accent);
+    margin: 0;
+    height: 1em;
+    width: 1em;
+  }
+  label:has(:checked),
+  label:hover {
+    color: var(--accent);
+  }
+  .result {
+    order: 1;
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  label:has(input:not(:checked)) + .result {
+    display: none;
+  }
+  .benchmarks .result .table-scroll {
+    margin-top: 8px;
+  }
+  .benchmarks .result .table-scroll + p {
+    margin-bottom: 20px;
+  }
+  .variation {
+    display: block;
+    font-size: 0.88em;
+    color: var(--ink-2);
+  }
+  @container writing (max-width: 31rem) {
+    .benchmarks {
+      grid-template-columns: 1.2fr 1fr;
+      font-size: 0.875rem;
+    }
+  }
+  @container writing (max-width: 17rem) {
+    .benchmarks {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

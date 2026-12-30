@@ -1,0 +1,16 @@
+---
+const { src, number, alt, caption, previewRatio } = Astro.props
+---
+
+<figure id={'fig-' + number}>
+  <a
+    href={src}
+    aria-label={'Open full-size image: ' + alt}
+    style={previewRatio && { display: 'block', aspectRatio: previewRatio, overflow: 'hidden' }}
+  >
+    <img {src} {alt} loading="lazy" />
+  </a>
+  <figcaption>
+    Figure {number}. {caption}
+  </figcaption>
+</figure>

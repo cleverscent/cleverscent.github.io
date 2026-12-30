@@ -1,0 +1,14 @@
+---
+const { links } = Astro.props as { links: Record<string, string> }
+---
+
+<div class="links">
+  {Object.entries(links).map(([label, url]) => (
+    <a href={url}>
+      {label}
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+        <path d={url.startsWith('/') ? 'M4 12h16m-6-6 6 6-6 6' : 'M5 19 19 5M6 5h13v13'} />
+      </svg>
+    </a>
+  ))}
+</div>

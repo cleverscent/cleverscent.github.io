@@ -1,0 +1,99 @@
+---
+import '../styles/site.css'
+import '../styles/writing.css'
+import { person } from '../data'
+import { allowIndexing } from '../../site.config.mjs'
+const { title, description = person.bio, image = '/home.png', schema } = Astro.props
+const url = new URL(Astro.url.pathname, Astro.site)
+const full = title ? title + ' · ' + person.name : person.name
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    {!allowIndexing && <meta name="robots" content="noindex, nofollow, noimageindex" />}
+    <link rel="canonical" href={url} />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="alternate" type="application/rss+xml" href="/rss.xml" title={person.name} />
+    <meta property="og:title" content={full} />
+    <meta property="og:url" content={url} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(image, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={JSON.stringify({
+        '@context': 'https://schema.org',
+        ...(schema || { '@type': 'WebPage', name: full }),
+        url,
+      }).replaceAll('<', '\\u003c')}
+    />
+    <script is:inline>
+      try {
+        document.documentElement.classList.toggle(
+          'dark',
+          (localStorage.theme ||
+            (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark',
+        )
+      } catch {}
+    </script>
+  </head>
+  <body
+    id="top"
+    class:list={{
+      writing: url.pathname.startsWith('/blog/') || url.pathname.startsWith('/projects/'),
+    }}
+  >
+    <div class="wrap">
+      <header class="masthead">
+        <a class="brand" href="/" aria-label={person.name + ' home'}>
+          hb<span class="dot">.</span>
+        </a>
+        <nav class="nav" aria-label="Primary">
+          <a href="/blog/" aria-current={url.pathname.startsWith('/blog/') ? 'page' : undefined}>
+            Blog
+          </a>
+          <a href="/cv.pdf">CV</a>
+          <button id="theme" type="button" aria-label="Toggle color theme">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4" />
+              <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <main>
+        <slot />
+      </main>
+      <footer class="footer">
+        <span>
+          © {new Date().getFullYear()} {person.name} · ML3 Lab, {person.affiliation}
+        </span>
+        <div class="footer-links">
+          <a href="/rss.xml">RSS</a>
+          <a href={'mailto:' + person.email}>Email</a>
+          <a href="#top">Back to top ↑</a>
+        </div>
+      </footer>
+    </div>
+    <script>
+      const toggle = document.querySelector<HTMLButtonElement>('#theme')!
+      toggle.setAttribute(
+        'aria-pressed',
+        String(document.documentElement.classList.contains('dark')),
+      )
+      toggle.addEventListener('click', () => {
+        const d = document.documentElement.classList.toggle('dark')
+        toggle.setAttribute('aria-pressed', String(d))
+        try {
+          localStorage.theme = d ? 'dark' : 'light'
+        } catch {}
+      })
+    </script>
+  </body>
+</html>

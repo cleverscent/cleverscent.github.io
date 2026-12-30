@@ -1,0 +1,167 @@
+---
+import { getEntry } from 'astro:content'
+const { data } = (await getEntry('publications', 'cossy'))!
+---
+
+<figure class="replay" id="token-replay">
+  <div class="replay-example">
+    <dl>
+      <dt>System</dt>
+      <dd>The response should not repeat any word more than 2 times.</dd>
+      <dt>User</dt>
+      <dd>Why is water important for the body?</dd>
+    </dl>
+    <fieldset>
+      <legend>Next token</legend>
+      <label>
+        <input type="radio" name="replay" value="base" checked />
+        Qwen3-4B
+      </label>
+      <label>
+        <input type="radio" name="replay" value="cossy" />
+        After CoSSy
+      </label>
+    </fieldset>
+    <div class="answer" aria-live="polite" aria-atomic="true">
+      Water aids digestion, keeps skin clear, supports blood flow, helps cool temperature,
+      <em>
+        and<sup aria-hidden="true">1</sup>
+      </em>{' '}
+      removes waste. It guards cells{' '}
+      <em>
+        and<sup aria-hidden="true">2</sup>
+      </em>{' '}
+      balances fluids
+      <!-- prettier-ignore -->
+      <span class="ending">inside<span class="base"> <strong>and</strong><sup aria-hidden="true">3</sup></span><strong class="student">.</strong></span>
+      <div class="decision">
+        <span class="base">Qwen3-4B gives a third “and” a 99.7% chance.</span>
+        <span class="student">CoSSy ends the sentence with a period. The count stays at two.</span>
+      </div>
+    </div>
+  </div>
+  <figcaption>
+    Both models see the same rule and the first 27 tokens of CoSSy’s answer. Switch models to
+    compare token 28 in this IFBench-style example from{' '}
+    <a href={data.links.Paper + '#page=8'}>Figure 3b</a>.
+  </figcaption>
+</figure>
+
+<style>
+  .replay-example {
+    padding: clamp(18px, 4vw, 30px);
+    background: var(--paper);
+    border-radius: 10px;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 18px;
+    margin: 0;
+    font: 0.94rem/1.5 var(--sans);
+  }
+  dt,
+  legend {
+    color: var(--ink-2);
+    font: 550 0.88rem/1.5 var(--sans);
+  }
+  dt {
+    padding-top: 0.15rem;
+  }
+  dd {
+    margin: 0;
+  }
+  fieldset {
+    border: 0;
+    border-top: 1px solid var(--rule-strong);
+    min-width: 0;
+    margin: 18px 0 12px;
+    padding: 12px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 22px;
+  }
+  legend {
+    float: left;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    margin-right: auto;
+    padding: 0;
+  }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    font: 500 0.9rem/1.4 var(--sans);
+    cursor: pointer;
+  }
+  input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .answer {
+    font: 420 clamp(1.16rem, 2.4vw, 1.36rem)/1.5 var(--serif);
+    letter-spacing: -0.01em;
+  }
+  em,
+  strong,
+  sup {
+    color: var(--accent);
+  }
+  em {
+    font-weight: 550;
+  }
+  sup {
+    font: 0.55em/0 var(--mono);
+    margin-left: 0.1em;
+  }
+  .ending {
+    white-space: nowrap;
+  }
+  strong {
+    background: var(--bg);
+    outline: 2px solid var(--bg);
+    font-weight: 650;
+  }
+  strong.student {
+    padding-right: 0.14em;
+  }
+  .student,
+  .replay:has([value='cossy']:checked) .base {
+    display: none;
+  }
+  .replay:has([value='cossy']:checked) .student {
+    display: inline;
+  }
+  .decision {
+    margin-top: 16px;
+    color: var(--ink-2);
+    font: 500 0.91rem/1.5 var(--sans);
+    letter-spacing: 0;
+  }
+  figcaption a {
+    text-underline-offset: 3px;
+    text-decoration: underline;
+  }
+  @media (max-width: 560px) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    dd + dt {
+      margin-top: 8px;
+    }
+    legend {
+      width: 100%;
+      min-height: 24px;
+    }
+    .decision {
+      min-height: 4.5em;
+    }
+  }
+</style>

@@ -1,0 +1,135 @@
+---
+import TitleText from '../components/TitleText.astro'
+
+interface Props {
+  title: string
+  sections: { slug: string; text: string }[]
+  project?: boolean
+}
+
+const { title, sections, project = false } = Astro.props
+---
+
+<div id="progress"></div>
+<article
+  class:list={['prose', 'post', { project }]}
+  data-pagefind-body={project ? undefined : true}
+>
+  <header class="post-heading">
+    <h1 data-pagefind-meta={!project ? 'title' : undefined}>
+      <TitleText title={title} split />
+    </h1>
+    <slot name="byline" />
+  </header>
+  {sections.length > 1 && (
+    <nav
+      class="toc"
+      aria-label={project ? 'Project contents' : 'Article contents'}
+      data-pagefind-ignore
+    >
+      <button
+        type="button"
+        id="chapter-toggle"
+        aria-controls="chapters"
+        aria-expanded="false"
+        hidden
+      >
+        <span>Contents</span>
+        <svg viewBox="0 0 16 16" class="icon" aria-hidden="true">
+          <path d="M3 6l5 5 5-5" />
+        </svg>
+      </button>
+      <ol id="chapters">
+        {sections.map((h, i) => (
+          <li>
+            <a href={'#' + h.slug}>
+              <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span>{h.text}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )}
+
+  <aside
+    class="post-info"
+    aria-label={project ? 'About this paper' : 'About this post'}
+    data-pagefind-ignore
+  >
+    <dl>
+      <slot name="info" />
+    </dl>
+  </aside>
+  <div class="post-body">
+    <slot />
+  </div>
+</article>
+<script>
+  const chapterLinks = [...document.querySelectorAll<HTMLAnchorElement>('#chapters a')]
+  const toggle = document.querySelector<HTMLButtonElement>('#chapter-toggle')
+  const progress = document.querySelector<HTMLElement>('#progress')!
+  const headings = chapterLinks.map((link) =>
+    document.getElementById(decodeURIComponent(link.hash.slice(1)))!,
+  )
+  if (toggle) {
+    toggle.hidden = false
+    const closeMenu = () => toggle.setAttribute('aria-expanded', 'false')
+    toggle.onclick = () =>
+      toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'))
+    document.addEventListener('click', (event) => {
+      if (!toggle.contains(event.target as Node)) closeMenu()
+    })
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+        closeMenu()
+        toggle.focus()
+      }
+    })
+    toggle.closest('nav')?.addEventListener('focusout', (event) => {
+      if (!toggle.closest('nav')?.contains(event.relatedTarget as Node)) closeMenu()
+    })
+  }
+  let current = -1
+  function refresh() {
+    const length = document.documentElement.scrollHeight - innerHeight
+    progress.style.transform = 'scaleX(' + (length > 2 * innerHeight ? scrollY / length : 0) + ')'
+    // Several chapters can share the last scroll position on a tall screen.
+    let next = headings.findLastIndex((h) => h.getBoundingClientRect().top <= 130)
+    if (length > 0 && scrollY >= length - 2) {
+      const target = headings.findIndex(
+        (h) => h.matches(':target') && h.getBoundingClientRect().top >= 0,
+      )
+      next = target >= 0 ? target : headings.length - 1
+    }
+    if (next === current || !toggle) return
+    current = next
+    chapterLinks.forEach((a, i) => {
+      if (i === next) a.setAttribute('aria-current', 'location')
+      else a.removeAttribute('aria-current')
+    })
+    toggle.querySelector('span')!.textContent = next < 0 ? 'Contents' : headings[next].textContent
+  }
+  refresh()
+  addEventListener('scroll', refresh, { passive: true })
+  addEventListener('resize', refresh)
+  addEventListener('hashchange', refresh)
+  document.addEventListener('toggle', refresh, true)
+  for (const pre of document.querySelectorAll('article pre')) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'copy-btn'
+    btn.textContent = 'Copy'
+    btn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent || '')
+        btn.textContent = 'Copied'
+      } catch {
+        const selection = getSelection()
+        selection?.selectAllChildren(pre)
+        btn.textContent = 'Selected for manual copy'
+      }
+    }
+    pre.before(btn)
+  }
+</script>

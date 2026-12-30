@@ -1,0 +1,58 @@
+---
+import type { CollectionEntry } from 'astro:content'
+import { slug, readTime } from '../data'
+import { Image } from 'astro:assets'
+import cossyCover from '../content/blog/cossy/cover.png'
+import TitleText from './TitleText.astro'
+const { entries } = Astro.props as { entries: CollectionEntry<'blog'>[] }
+---
+
+{entries.map(({ id, data, body }) => (
+  <article class:list={['entry-row', { 'no-cover': data.type !== 'article' }]}>
+    {data.type === 'article' && (
+      <a href={'/blog/' + id + '/'} class="entry-cover" aria-label={data.title}>
+        {id === 'cossy' ? (
+          <Image
+            src={cossyCover}
+            alt=""
+            widths={[420, 840, 1280]}
+            sizes="(max-width: 760px) calc(100vw - 64px), (max-width: 1200px) 33vw, 392px"
+            quality={88}
+            loading="eager"
+          />
+        ) : (
+          <svg viewBox="0 0 320 200" aria-hidden="true">
+            <rect width="320" height="200" fill="#84243d" />
+            <text
+              x="30"
+              y="122"
+              font-size="68"
+              font-family="Source Serif 4, Georgia, serif"
+              fill="#fafaf8"
+            >
+              hb.
+            </text>
+          </svg>
+        )}
+      </a>
+    )}
+    <div class="entry-content">
+      <div class="entry-info">
+        {data.draft ? 'Draft · ' : ''}
+        {data.date && data.date.toISOString().slice(0, 10) + ' · '}
+        {readTime(body)} min read
+      </div>
+      <h3>
+        <a href={'/blog/' + id + '/'}>
+          <TitleText title={data.title} split />
+        </a>
+      </h3>
+      <p class="blurb">{data.description}</p>
+      <div class="tags">
+        {data.tags.map((t) => (
+          <a href={'/blog/tags/' + slug(t) + '/'}>{t}</a>
+        ))}
+      </div>
+    </div>
+  </article>
+))}

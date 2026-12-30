@@ -1,0 +1,94 @@
+---
+import { readFileSync } from 'node:fs'
+import { getEntry, render } from 'astro:content'
+import Base from '../../layouts/Base.astro'
+import Reading from '../../layouts/Reading.astro'
+import 'katex/dist/katex.min.css'
+import Links from '../../components/Links.astro'
+import { posts } from '../../data'
+
+const paper = (await getEntry('publications', 'cossy'))!
+const project = (await getEntry('projects', paper.id))!
+const { Content, headings } = await render(project)
+const p = paper.data
+const bibtex = readFileSync('public' + p.links.BibTeX, 'utf8').trim()
+const chapters = [
+  { slug: 'overview', text: 'Abstract' },
+  ...headings.filter((heading) => heading.depth === 2),
+  { slug: 'citation', text: 'Citation' },
+]
+const resources = Object.fromEntries(
+  Object.entries(p.links).filter(([key]) => key !== 'Project' && key !== 'Blog'),
+)
+const followUps = (await posts()).filter(
+  ({ data, id }) =>
+    data.relatedPaper === paper.id &&
+    !data.draft &&
+    !id.startsWith('local-') &&
+    '/blog/' + id + '/' !== p.links.Blog,
+)
+const schema = {
+  '@type': 'ScholarlyArticle',
+  headline: p.title,
+  author: p.authors.map((name) => ({ '@type': 'Person', name })),
+  sameAs: p.links.OpenReview,
+}
+---
+
+<Base title={p.short} description={paper.body?.trim()} schema={schema} image="/research.png">
+  <Reading title={p.title} sections={chapters} project>
+    <p slot="byline" class="by">
+      {p.authors.map((name, i) => (
+        <Fragment>
+          {i > 0 && <span class="separator"> · </span>}
+          <span class="by-author">{name + (i < p.equal ? '*' : '')}</span>
+        </Fragment>
+      ))}
+      {p.equal > 0 && <span class="equal"> * {p.equalNote}</span>}
+    </p>
+
+    <Fragment slot="info">
+      <div>
+        <dt>Venue</dt>
+        <dd>
+          {p.venue} {p.year}
+        </dd>
+      </div>
+      <div>
+        <dt>Resources</dt>
+        <dd>
+          <Links links={resources} />
+        </dd>
+      </div>
+      <div>
+        <dt>Blog</dt>
+        <dd>
+          <Links links={{ Explainer: p.links.Blog }} />
+        </dd>
+      </div>
+    </Fragment>
+
+    <h2 id="overview">Abstract</h2>
+    <Content paper={p.links.Paper} />
+
+    <h2 id="citation">Citation</h2>
+    <div class="post-end">
+      <details>
+        <summary>BibTeX</summary>
+        <pre>{bibtex}</pre>
+      </details>
+    </div>
+    <footer class="post-end">
+      <h3>Related writing</h3>
+      <p>
+        <a href={p.links.Blog}>Read the CoSSy explainer</a> for a worked example of how a one-word
+        rule changes the model’s decision to stop.
+      </p>
+      {followUps.map(({ id, data }) => (
+        <p>
+          <a href={'/blog/' + id + '/'}>{data.title}</a>
+        </p>
+      ))}
+    </footer>
+  </Reading>
+</Base>

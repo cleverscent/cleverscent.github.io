@@ -1,0 +1,776 @@
+/* Writing shares the masthead, palette and typefaces with the rest of the site. */
+.writing {
+  min-height: 100vh;
+  --bg: #faf9f5;
+  --paper: #f1eee6;
+  --rule: #ddd9ce;
+  --rule-strong: #c4bfb3;
+  --gutter: clamp(32px, 5.55vw, 80px);
+}
+.dark .writing {
+  --bg: #161513;
+  --paper: #242320;
+  --rule: #3d3a35;
+  --rule-strong: #56534c;
+}
+.writing .wrap {
+  max-width: 1920px;
+  padding-inline: var(--gutter);
+}
+.writing main {
+  container: writing / inline-size;
+}
+.writing .masthead {
+  height: 80px;
+  border: none;
+}
+.writing .brand {
+  font-size: 1.7rem;
+}
+.writing .nav a {
+  font: 500 0.93rem/1.5 var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.writing #theme {
+  border: none;
+}
+
+/* Writing index */
+#blog {
+  max-width: 1060px;
+  margin-inline: auto;
+  min-height: 74vh;
+  padding: 64px 0 88px;
+}
+.page-head h1 {
+  margin: 0;
+  font: 480 clamp(2.5rem, 5vw, 3.5rem)/1.1 var(--serif);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.blog-head,
+.search {
+  display: flex;
+  align-items: center;
+}
+.blog-head {
+  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.search {
+  width: min(100%, 292px);
+  gap: 12px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.search:focus-within {
+  border-color: var(--accent);
+}
+.search svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+  stroke: currentColor;
+  stroke-width: 1.75;
+  fill: none;
+}
+.search input {
+  font: 400 0.94rem/1.5 var(--sans);
+  padding: 10px 0;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.search input::placeholder {
+  color: var(--muted);
+}
+#results:not(:empty) {
+  margin-top: 26px;
+}
+#results a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+#blog .list-section {
+  margin-top: 64px;
+}
+.writing .section-bar {
+  border-color: var(--rule);
+}
+.writing .section-bar h2 {
+  font: 600 1.125rem/1.3 var(--sans);
+  text-transform: none;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.entry-row {
+  display: grid;
+  grid-template-columns: 37% minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 54px);
+  align-items: center;
+  padding-block: 36px;
+  border-bottom: 1px solid var(--rule);
+}
+.entry-row.no-cover {
+  grid-template-columns: minmax(0, 1fr);
+}
+.entry-row:last-child {
+  border-bottom: 0;
+}
+.entry-cover {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.entry-cover :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dark .contrast-art {
+  color: #ed90a6;
+}
+.dark .contrast-art rect {
+  fill: var(--paper);
+}
+.dark .contrast-art .axis {
+  stroke: var(--ink-2);
+}
+.dark .contrast-art .leader {
+  fill: var(--ink);
+}
+.dark .contrast-art .other {
+  fill: #929084;
+}
+.entry-info,
+.writing .tags {
+  font: 400 0.875rem/1.5 var(--sans);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.entry-row h3 {
+  font: 430 clamp(1.4rem, 2.1vw, 1.75rem)/1.19 var(--serif);
+  letter-spacing: -0.025em;
+  margin: 10px 0 14px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.title-main {
+  display: inline-block;
+  width: 100%;
+  font: 685 0.98em/1.12 var(--sans);
+  letter-spacing: -0.034em;
+}
+.entry-row .title-main {
+  margin-bottom: 3px;
+}
+.entry-row h3 a:hover {
+  color: var(--accent);
+}
+.entry-row .blurb {
+  margin: 0;
+  font: 400 1.0625rem/1.5 var(--serif);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.writing .tags {
+  gap: 6px 18px;
+  margin-top: 18px;
+}
+
+/* Keep the margins clear as the body grows. Extra space beyond 45rem goes to the gaps. */
+article.prose.post {
+  max-width: none;
+  display: grid;
+  grid-template-areas:
+    'heading heading heading'
+    'contents text info';
+  grid-template-columns: 15.5% min(50%, 45rem) 15.5%;
+  justify-content: space-between;
+  align-items: start;
+  padding: 0 0 80px;
+}
+.post-heading {
+  grid-area: heading;
+  text-align: center;
+  padding: clamp(60px, 5.4vw, 86px) 0 clamp(52px, 4.75vw, 76px);
+}
+article.post h1 {
+  margin: 0 auto;
+  max-width: 1030px;
+  font: 420 clamp(2rem, 2.47vw, 2.375rem)/1.14 var(--serif);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.post-heading .title-main {
+  margin-bottom: 2px;
+}
+article.project .by {
+  margin: 24px auto 0;
+  color: var(--ink-2);
+  font: 475 1rem/1.6 var(--sans);
+  letter-spacing: -0.01em;
+}
+.by-author {
+  display: inline-block;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.by .equal {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.toc {
+  grid-area: contents;
+  position: sticky;
+  top: 36px;
+  z-index: 3;
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+}
+#chapter-toggle {
+  display: none;
+}
+#chapters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.toc #chapters li,
+.post-info {
+  font: 430 0.85rem/1.5 var(--sans);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.toc #chapters a {
+  display: grid;
+  grid-template-columns: 1.25rem auto;
+  align-items: baseline;
+  gap: 8px;
+  text-wrap: balance;
+  padding-block: 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
+  text-decoration: none;
+}
+.toc #chapters a span:first-child {
+  font: 400 0.815rem/1.5 var(--mono);
+  color: var(--muted);
+}
+.toc #chapters a:focus-visible {
+  outline-offset: -2px;
+}
+.toc #chapters a:is([aria-current], :hover),
+.toc #chapters a[aria-current] span:first-child {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.post-info {
+  grid-area: info;
+}
+.post-info dl {
+  margin: 0;
+}
+.post-info dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding-block: 12px;
+  border-top: 1px solid var(--rule);
+}
+.post-info dt {
+  flex: 0 0 4.2rem;
+  font-weight: 500;
+}
+.post-info dd {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ink-2);
+}
+.post-topics dd {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.post-topics a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+article.post .post-info .links {
+  gap: 7px 13px;
+  margin: 0;
+}
+.post-info .links a {
+  font: inherit;
+  gap: 3px;
+  padding: 0;
+  letter-spacing: 0;
+  color: var(--accent);
+}
+.project .post-info dt {
+  flex-basis: 4.6rem;
+}
+.project .post-info .links {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.post-info .links .icon {
+  width: 0.85em;
+  height: 0.85em;
+}
+.post-info .links a[href^='/'] .icon {
+  display: none;
+}
+
+article.project .demo {
+  background: var(--paper);
+  border-radius: 10px;
+  padding: clamp(16px, 3vw, 26px);
+  margin-block: 28px;
+  font: 450 0.94rem/1.55 var(--sans);
+}
+.demo strong {
+  font-size: 1.1rem;
+  font-weight: 625;
+  letter-spacing: -0.02em;
+}
+article.project .demo p {
+  margin: 8px 0 18px;
+  font: inherit;
+  color: var(--ink-2);
+}
+.demo label {
+  display: block;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.demo input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  accent-color: var(--accent);
+  margin: 4px 0 8px;
+}
+.demo .bar {
+  display: grid;
+  grid-template-columns: 1em 1fr 4em;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.bar i {
+  display: block;
+  height: 12px;
+  background: var(--accent);
+}
+.bar:last-child i {
+  background: var(--muted);
+}
+.bar output {
+  text-align: right;
+}
+.project #citation + .post-end {
+  margin-top: 0;
+}
+.project .post-end pre {
+  background: var(--paper);
+  border: none;
+  border-radius: 8px;
+}
+article.project table caption {
+  text-align: left;
+  font-weight: 550;
+}
+article.project tr > :not(:first-child) {
+  text-align: right;
+}
+article.project td {
+  white-space: nowrap;
+}
+article.project th[scope='row'] {
+  font-weight: 500;
+  color: var(--ink);
+  border-color: var(--rule);
+  vertical-align: middle;
+  text-wrap: pretty;
+}
+article.project tr:last-child th {
+  border: none;
+}
+
+/* Reserve lines for structured information. Headings sit in the flow of the essay. */
+.post-body {
+  grid-area: text;
+  min-width: 0;
+}
+article.post .post-body > :first-child {
+  margin-top: 0;
+}
+.prompt-example {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px 22px;
+  padding: clamp(16px, 3vw, 24px);
+  margin: 22px 0;
+  border-radius: 8px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.prompt-example dt {
+  font: 600 0.875rem/1.5 var(--sans);
+  color: var(--accent);
+}
+.prompt-example dd {
+  margin: 0;
+  font: 420 1rem/1.5 var(--sans);
+}
+.post-body .tags {
+  display: none;
+}
+article.post p,
+article.post .post-body li {
+  margin-block: 0 1.05em;
+  font: 420 1.09375rem/1.56 var(--serif);
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+}
+article.post p a,
+article.post li a {
+  color: inherit;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+}
+article.post p a:hover,
+article.post li a:hover {
+  color: var(--accent);
+}
+article.post h2,
+article.post h3 {
+  padding: 0;
+  border: none;
+  font: 670 1.5625rem/1.2 var(--sans);
+  letter-spacing: -0.035em;
+  margin: 56px 0 22px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  scroll-margin-top: 76px;
+}
+article.post h2:target {
+  outline: none;
+}
+article.post h3 {
+  margin: 32px 0 16px;
+  font-size: 1.25rem;
+}
+article.post p .katex {
+  white-space: nowrap;
+}
+article.post figure {
+  margin: 32px 0;
+}
+article.project figure {
+  margin: 36px 0 44px;
+}
+article.post details > summary + figure {
+  /* The summary already contributes 15px of padding below its text. */
+  margin-block: 4px 24px;
+}
+article.post figcaption,
+article.post .table-scroll + p {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font: 0.9rem/1.55 var(--sans);
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+article.post .table-scroll + p {
+  margin-bottom: 32px;
+}
+article.post .table-scroll + p em {
+  font-style: normal;
+}
+article.post details {
+  padding: 0;
+  margin: 0;
+}
+article.post details summary {
+  font: 500 0.96rem/1.5 var(--sans);
+  padding: 15px 0;
+  letter-spacing: 0;
+}
+article.post summary::marker {
+  color: var(--accent);
+}
+article.post details + details {
+  border-top: none;
+}
+article.post details[open] {
+  padding-bottom: 16px;
+}
+article.post details > p:last-child {
+  margin-bottom: 0;
+}
+article.post blockquote {
+  border: 0;
+  background: none;
+  padding: 0 0 0 24px;
+}
+article.post blockquote p {
+  font: italic 1.22rem/1.55 var(--serif);
+  color: var(--ink-2);
+}
+article.post .table-scroll {
+  overflow-x: auto;
+  padding: 14px 22px 20px;
+  margin-top: 32px;
+  border-radius: 10px;
+  background: var(--paper);
+}
+article.post table {
+  display: table;
+  margin: 0;
+  font-size: 0.94rem;
+}
+article.post caption {
+  font: 500 0.8rem/1.5 var(--sans);
+  color: var(--muted);
+  padding-bottom: 4px;
+}
+article.post th {
+  font: 600 0.86rem/1.4 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  color: var(--ink-2);
+  vertical-align: bottom;
+  text-wrap: balance;
+}
+article.post :is(td, th) {
+  padding: 10px clamp(2px, 1vw, 12px);
+}
+article.post :is(td, th):first-child {
+  padding-left: 0;
+}
+article.post :is(td, th):last-child {
+  padding-right: 0;
+}
+article.post tr:last-child td {
+  border: none;
+}
+article.post td strong {
+  color: var(--accent);
+  font-weight: 650;
+}
+article.post p[id^='ref-'],
+article.post hr + p {
+  font: 0.94rem/1.6 var(--sans);
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.post-end {
+  margin-top: 36px;
+}
+.post-end pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.post-end .back-link {
+  margin-top: 24px;
+  font: 0.93rem/1.5 var(--sans);
+  color: var(--accent);
+}
+
+@container writing (max-width: 79rem) {
+  .post-info dt,
+  .project .post-info dt {
+    flex-basis: 100%;
+  }
+}
+/* Reserve enough space for the text and both margins at the reader’s font size. */
+@container writing (max-width: 70rem) {
+  article.prose.post {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'contents' 'heading' 'info' 'text';
+    max-width: clamp(34rem, 60vw, 40rem);
+    --top: 56px;
+  }
+  .post-heading {
+    padding: 52px 0;
+  }
+  .toc {
+    position: static;
+    overflow: visible;
+    max-height: none;
+    background: var(--bg);
+  }
+  .toc:has(#chapter-toggle:not([hidden])) {
+    position: sticky;
+    top: 0;
+  }
+  #chapter-toggle:not([hidden]) {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: left;
+    min-height: 46px;
+    padding-block: 10px;
+    border-block: 1px solid var(--rule);
+    font-weight: 500;
+    font-size: 0.9rem;
+  }
+  #chapter-toggle .icon {
+    flex-shrink: 0;
+  }
+  #chapter-toggle[aria-expanded='true'] .icon {
+    transform: rotate(180deg);
+  }
+  #chapter-toggle[aria-expanded='false']:not([hidden]) + #chapters {
+    display: none;
+  }
+  #chapter-toggle:not([hidden]) + #chapters {
+    position: absolute;
+    width: 100%;
+    background: var(--bg);
+    max-height: 65dvh;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  .post-info {
+    margin-bottom: 36px;
+  }
+  .post-info dt {
+    flex-basis: 36%;
+  }
+  .project .post-info dt {
+    flex-basis: 5rem;
+  }
+  .project .post-info dd {
+    flex: 1 1 10rem;
+  }
+  .post-info dl > div {
+    gap: 4px 12px;
+    padding-block: 10px;
+  }
+  .post-info dl .post-topics {
+    display: none;
+  }
+  article.post .post-info .links {
+    gap: 4px 22px;
+  }
+  article.project .post-info .links {
+    flex-direction: row;
+    gap: 8px 14px;
+  }
+  .post-body .tags {
+    display: flex;
+    margin-bottom: 24px;
+  }
+}
+@container writing (max-width: 27rem) {
+  article.project .by {
+    font-size: 0.875rem;
+    letter-spacing: -0.02em;
+  }
+}
+@container writing (max-width: 20rem) {
+  .project .post-info dt {
+    flex-basis: 4.25rem;
+  }
+  .project .post-info .links .icon {
+    display: none;
+  }
+}
+@container writing (max-width: 19.375rem) {
+  .by-author {
+    display: block;
+  }
+  .by .separator {
+    display: none;
+  }
+}
+/* Keep a zoomed chapter label clear of the heading it links to. */
+@container writing (max-width: 17rem) {
+  #chapter-toggle span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 760px) {
+  .writing .wrap {
+    padding-inline: clamp(20px, (100vw - 280px) / 2, 32px);
+  }
+  .writing .masthead {
+    height: 66px;
+  }
+  .post-heading {
+    text-align: left;
+    padding: 42px 0;
+  }
+  article.post h1 {
+    font-size: clamp(1.6rem, 6.5vw, 2rem);
+    line-height: 1.16;
+    letter-spacing: -0.026em;
+    text-wrap: pretty;
+  }
+  article.post p,
+  article.post .post-body li {
+    font-size: 1.03125rem;
+  }
+  article.post h2 {
+    font-size: 1.375rem;
+  }
+  #blog {
+    padding: 36px 0 56px;
+  }
+  .entry-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    padding-block: 24px;
+  }
+  #blog .list-section {
+    margin-top: 40px;
+  }
+  .entry-cover {
+    width: 100%;
+  }
+  .search {
+    width: 100%;
+  }
+}
+@media (max-width: 520px) {
+  .prompt-example {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .prompt-example dd + dt {
+    margin-top: 10px;
+  }
+  article.post .table-scroll {
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+  article.post table,
+  article.post th {
+    font-size: clamp(0.81rem, 3.6vw, 0.92rem);
+  }
+  article.post th {
+    overflow-wrap: anywhere;
+  }
+  article.post .katex-display {
+    gap: 4px;
+    font-size: clamp(0.76rem, 3.75vw, 1rem);
+  }
+}

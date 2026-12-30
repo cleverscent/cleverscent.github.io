@@ -1,0 +1,10 @@
+---
+const { title, split = false } = Astro.props as { title: string; split?: boolean }
+const colon = split ? title.indexOf(': ') : -1
+const rest = title.slice(colon + 1)
+---
+
+{colon > 0 && <strong class="title-main">{title.slice(0, colon + 1)}</strong>}
+{rest
+  .split(/(\S+-\S+)/)
+  .map((part) => (part.includes('-') ? <span class="title-term">{part}</span> : part))}

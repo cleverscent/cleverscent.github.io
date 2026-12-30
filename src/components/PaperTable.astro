@@ -1,0 +1,31 @@
+---
+interface Props {
+  caption: string
+  columns: string[]
+  rows: string[][]
+}
+const { caption, columns, rows } = Astro.props
+---
+
+<div class="table-scroll">
+  <table>
+    <caption>{caption}</caption>
+    <thead>
+      <tr>
+        {columns.map((column) => (
+          <th scope="col">{column}</th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(([label, ...values]) => (
+        <tr>
+          <th scope="row">{label}</th>
+          {values.map((value) => (
+            <td>{value}</td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>

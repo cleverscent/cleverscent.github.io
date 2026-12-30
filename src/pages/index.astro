@@ -1,0 +1,141 @@
+---
+import Base from '../layouts/Base.astro'
+import TitleText from '../components/TitleText.astro'
+import { news, person, papers } from '../data'
+import fs from 'node:fs'
+
+const publications = await papers()
+const hasEqualContributors = publications.some(({ data }) => data.equal > 0)
+const paperLinks = (links: Record<string, string>) =>
+  [
+    ['Paper', links.Paper],
+    ['Project Page', links.Project],
+    ['GitHub', links.GitHub ?? links.Code],
+    ['BibTeX', links.BibTeX],
+  ].filter(([, href]) => href)
+
+const photo = fs.existsSync('public/profile.jpg')
+  ? '/profile.jpg'
+  : import.meta.env.DEV && fs.existsSync('private/sample.jpg')
+    ? 'data:image/jpeg;base64,' + fs.readFileSync('private/sample.jpg', 'base64')
+    : null
+
+const schema = {
+  '@type': 'Person',
+  name: person.name,
+  sameAs: [person.github, person.scholar],
+  affiliation: { '@type': 'Organization', name: person.affiliation },
+}
+---
+
+<Base schema={schema}>
+  <section class:list={['hero', { 'has-photo': Boolean(photo) }]}>
+    <div class="hero-copy">
+      <h1 class="name">{person.name}</h1>
+      <p class="affiliation">
+        {person.role} · <a href={person.lab}>{person.affiliation}</a>
+      </p>
+      <p class="bio">{person.bio}</p>
+
+      <ul class="profile-links" aria-label="Profile links">
+        <li>
+          <a href={'mailto:' + person.email}>
+            <span>Email</span>
+            <span class="arrow" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href={person.scholar}>
+            <span>Google Scholar</span>
+            <span class="arrow" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href={person.github}>
+            <span>GitHub</span>
+            <span class="arrow" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </li>
+      </ul>
+    </div>
+    {photo && (
+      <div class="portrait">
+        <img src={photo} alt={photo.startsWith('data:') ? 'Sample portrait' : person.name} />
+        {photo.startsWith('data:') && <span>Sample photo</span>}
+      </div>
+    )}
+  </section>
+
+  <section class="home-section" aria-labelledby="news-heading">
+    <h2 id="news-heading">News</h2>
+    <ol class="news-list">
+      {news.slice(0, 5).map((n, i) => (
+        <li class:list={['news-item', { latest: i === 0 }]}>
+          <span class="news-date">{n.date}</span>
+          <span class="news-text">
+            {n.before} <a href={n.url}>{n.label}</a> {n.after}
+          </span>
+        </li>
+      ))}
+    </ol>
+    {news.length > 5 && (
+      <details class="news-more">
+        <summary>Show more</summary>
+        <ol class="news-list">
+          {news.slice(5).map((n) => (
+            <li class="news-item">
+              <span class="news-date">{n.date}</span>
+              <span class="news-text">
+                {n.before} <a href={n.url}>{n.label}</a> {n.after}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </details>
+    )}
+  </section>
+
+  <section class="home-section" id="publications" aria-labelledby="pub-heading">
+    <h2 id="pub-heading">Publications</h2>
+
+    {publications.map(({ id, data: p }) => (
+      <article class="paper" id={'pub-' + id} aria-labelledby={'paper-' + id}>
+        <h3 class="paper-title" id={'paper-' + id}>
+          <TitleText title={p.title} />
+        </h3>
+        <p class="authors" aria-describedby={p.equal > 0 ? 'equal-contribution' : undefined}>
+          {p.authors.map((name, idx) => (
+            <>
+              <span class:list={['author', { me: name === person.name }]}>
+                {name + (idx < p.equal ? '*' : '') + (idx < p.authors.length - 1 ? ',' : '')}
+              </span>{' '}
+            </>
+          ))}
+        </p>
+        <div class="paper-meta">
+          <span class="paper-venue">
+            {p.venue} {p.year}
+          </span>
+          <ul class="paper-links" aria-label={p.short + ' resources'}>
+            {paperLinks(p.links).map(([label, href]) => (
+              <li>
+                <a href={href}>{label}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </article>
+    ))}
+    {hasEqualContributors && (
+      <p class="equal" id="equal-contribution">
+        * equal contribution
+      </p>
+    )}
+  </section>
+</Base>

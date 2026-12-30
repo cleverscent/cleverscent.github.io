@@ -1,0 +1,2 @@
+# Product
+Hyungjune Bu’s independent English research homepage serves academic collaborators, research labs and other researchers. Home introduces broad LLM interests, recent news and peer-reviewed work. Each paper links to its source and available resources. The blog distinguishes articles from notes. Articles combine first-person explanations, math and interactive examples. Keep unpublished work local and show only public, confirmed personal details. The CV is generated from shared data. RSS serves subscribers. No comment system, tracking or newsletter.
