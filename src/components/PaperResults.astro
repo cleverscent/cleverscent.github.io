@@ -5,6 +5,7 @@ interface Props {
   paper: string
 }
 const { paper } = Astro.props
+const comparison = ['Base', 'CAD', 'CoSSy'] as const
 
 function difference(base: number, trained: number, percent: boolean) {
   const change = trained - base
@@ -23,35 +24,59 @@ function difference(base: number, trained: number, percent: boolean) {
       </label>
       <div class="result" id={'metric-' + i}>
         <div class="table-scroll">
-          <table aria-label={name + ' ' + measure}>
+          <table class="comparison" aria-label={name + ' ' + measure}>
             <caption>
-              {measure} · {lowerIsBetter ? 'Lower' : 'Higher'} is better
+              {measure}
+              {table === 2 && <span class="caption-unit"> (%)</span>} ·{' '}
+              {lowerIsBetter ? 'Lower' : 'Higher'} is better
             </caption>
             <thead>
               <tr>
                 <th scope="col">Model</th>
-                <th scope="col">Base</th>
-                <th scope="col">CoSSy</th>
-                <th scope="col">Change</th>
+                {comparison.map((method) => (
+                  <th scope="col" class:list={{ cossy: method === 'CoSSy' }}>
+                    {method}
+                  </th>
+                ))}
+                <th scope="col">Δ vs. Base</th>
               </tr>
             </thead>
             <tbody>
-              {models.map((model, j) => (
-                <tr>
-                  <th scope="row">{model}</th>
-                  <td>{scores.Base[j][0].toFixed(2) + (table === 2 ? '%' : '')}</td>
-                  <td>
-                    <strong>{scores.CoSSy[j][0].toFixed(2) + (table === 2 ? '%' : '')}</strong>
-                  </td>
-                  <td>{difference(scores.Base[j][0], scores.CoSSy[j][0], table === 2)}</td>
-                </tr>
-              ))}
+              {models.map((model, j) => {
+                const values = comparison.map((method) => scores[method][j][0])
+                const best = lowerIsBetter ? Math.min(...values) : Math.max(...values)
+                const sizeStart = model.lastIndexOf('-') + 1
+                return (
+                  <tr>
+                    <th scope="row">
+                      {[model.slice(0, sizeStart), <wbr />, model.slice(sizeStart)]}
+                    </th>
+                    {comparison.map((method, k) => {
+                      const value = values[k]
+                      const Score = value === best ? 'strong' : 'span'
+                      return (
+                        <td class:list={{ cossy: method === 'CoSSy' }}>
+                          <Score>
+                            {value.toFixed(2)}
+                            {table === 2 && <span class="cell-unit">%</span>}
+                          </Score>
+                        </td>
+                      )
+                    })}
+                    <td>{difference(scores.Base[j][0], scores.CoSSy[j][0], table === 2)}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
         <p>
-          {description} Means over three runs.{' '}
-          <a href={paper + '#page=' + (table === 1 ? 5 : 6)}>Table {table}</a>.
+          {description} <a href={paper + '#page=' + (table === 1 ? 5 : 6)}>Table {table}</a>.
+          <span class="calculation">
+            Scores are means over three runs. Δ is CoSSy minus Base in{' '}
+            {table === 1 ? 'rubric points' : 'percentage points (pp)'}. Relative gains use the
+            three-model averages before rounding.
+          </span>
         </p>
         <details>
           <summary>Compare all nine methods on {name}</summary>
@@ -142,6 +167,20 @@ function difference(base: number, trained: number, percent: boolean) {
   .benchmarks .result .table-scroll + p {
     margin-bottom: 20px;
   }
+  .comparison .cossy {
+    color: var(--accent);
+  }
+  .comparison td :global(strong) {
+    color: inherit;
+    font-weight: 700;
+  }
+  .caption-unit {
+    display: none;
+  }
+  .calculation {
+    display: block;
+    margin-top: 6px;
+  }
   .variation {
     display: block;
     font-size: 0.88em;
@@ -151,6 +190,19 @@ function difference(base: number, trained: number, percent: boolean) {
     .benchmarks {
       grid-template-columns: 1.2fr 1fr;
       font-size: 0.875rem;
+    }
+    .comparison :is(th, td) {
+      padding-inline: 3px;
+      font-size: 0.8125rem;
+    }
+    .comparison th {
+      overflow-wrap: normal;
+    }
+    .caption-unit {
+      display: inline;
+    }
+    .cell-unit {
+      display: none;
     }
   }
   @container writing (max-width: 17rem) {

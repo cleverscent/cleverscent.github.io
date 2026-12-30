@@ -1,288 +1,176 @@
 ---
 title: 'Following by Contrasting: Contrastive Self-Distillation for System-Prompt Adherence'
-description: A system prompt can change the odds of a word without changing the word a model writes. We used that difference to train CoSSy.
+description: Why does a model keep writing after “Paris” when asked for one word? CoSSy learns from how the system prompt changes the model’s next-token predictions.
 type: article
 tags: [LLMs, Distillation, Post-training]
 featured: true
 draft: false
 relatedPaper: cossy
 ---
-import ContrastFigure from '../../../components/ContrastFigure.astro'
-import TokenReplay from '../../../components/TokenReplay.astro'
-import ContrastExperiment from '../../../components/ContrastExperiment'
+import Demo from '../../../components/Demo'
 import Figure from '../../../components/Figure.astro'
+import PaperResults from '../../../components/PaperResults.astro'
+import PaperTable from '../../../components/PaperTable.astro'
+import CoSSyOverview from '../../../components/CoSSyOverview.astro'
 
-## Introduction
+## Motivation
 
-Consider the following interaction with a language model.
+Suppose a user asks, “What is the capital of France? Explain your answer in detail.” The system prompt, however, instructs the model to answer in exactly one word. Since the system instruction takes priority, the model should stop after “Paris.” If it continues with “is the capital of France,” it answers the question correctly but violates the system instruction.
 
-<dl class="prompt-example">
-  <dt>System</dt>
-  <dd>Answer in exactly one word.</dd>
-  <dt>User</dt>
-  <dd>What is the capital of South Korea? Explain your answer in detail.</dd>
-</dl>
+One way to correct such behavior is to fine-tune the model on responses that follow the system prompt or on preference pairs that distinguish compliant responses from noncompliant ones. Collecting such supervision across diverse system prompts can be costly, as it typically requires human annotators or stronger language models. Moreover, even stronger models may struggle to follow complex instructions reliably.
 
-The model knows that the capital of South Korea is Seoul. But should it stop after “Seoul” or give the detailed explanation the user asked for? It can’t follow both instructions. The system prompt takes priority, so it should stop.
+Can a model provide useful supervision for itself even when it fails to follow the system prompt? Consider again the example above. Suppose the model generates “Paris is the capital of France” both with and without the one-word instruction. Although the generated responses are identical, the underlying next-token distributions may differ. Immediately after “Paris,” the system prompt may have increased the probability of ending the response, even if “is” remains the most likely next token in both cases.
 
-Now remove “Explain your answer in detail” from the user’s message. There’s no longer a conflict, yet the model might still reply, “Seoul is the capital of South Korea.” The first word answers the question. The second word, *is*, breaks the rule.
+Context-aware decoding (CAD, [@shi-etal-2024-trusting]) exploits this observation by amplifying the difference between the model’s predictions with and without the system prompt. In our example, amplifying this difference could make stopping the most likely choice. However, applying this guidance at every decoding step requires two forward passes per token and a separate key–value cache for each condition, introducing additional computational and memory costs at inference time.
 
-Suppose we use the model to generate the answer key for a geography quiz. We put the one-word rule in the system prompt so it applies to every question the teacher submits. If the quiz app grades by exact match, a student who types “Seoul” loses a point because the model wrote a full sentence.
+**Can we train a model to internalize this contrastive signal and improve system-prompt adherence without external supervision or additional computation at inference time?**
 
-For this quiz, we could fine-tune the model on answers we’ve corrected by hand. As we try to cover more system prompts and user requests, it’s tempting to let the model write its own training examples. But if we train it to reproduce “Seoul is the capital of South Korea,” we reward it for predicting *is* exactly where we want it to stop.
+## Method
 
-Can we use that very response to teach the model when to stop? Imagine the model writes exactly the same sentence with and without the one-word rule. Even if it writes *is* both times, the rule may have made it more likely to stop after “Seoul.” In [CoSSy](/projects/cossy/), we turn that shift in the model’s own predictions into a training signal.
+The key idea behind **CoSSy** is to move the contrastive guidance used in context-aware decoding (CAD) into training. While CAD uses the contrastive distribution to select the next token during generation, CoSSy uses it as a training target for a student initialized from the same model.
 
-## What changes when we add a system prompt?
+<CoSSyOverview />
 
-Stopping is a next-token prediction, too. After “Seoul,” the model assigns a probability to every token in its vocabulary, including *is* and a special token that ends the response. We compute this distribution twice for the same question and the same partial answer, once with the one-word rule and once without it.
+**Generate response prefixes.** For each system–user pair, we sample a single response from the frozen model with the system prompt in place. We use the sampled response to obtain the partial answers, or prefixes, at which we construct training targets.
 
-Suppose the one-word rule raises the probability of stopping after “Seoul” from 12% to 25%. The most likely next token is still *is*, at 35%. Now imagine training a copy of the model to match the distribution we get with the rule in place. Given the same inputs, the copy already assigns 25% to stopping. In fact, it matches the entire distribution before the first update.
+Consider again the response “Paris is the capital of France.” Although it violates the one-word instruction, we can still use it for training. In particular, the prefix “Paris” allows us to examine whether the model should stop or continue at that position.
 
-What if we amplified the change induced by the system prompt? To see how context-aware decoding (CAD, [@shi-etal-2024-trusting]) does this, divide each token’s probability with the rule by its probability without it. The ratio is $25/12$ for stopping and $35/40$ for *is*. At a contrast strength of two, we multiply each token’s probability under the rule by the square of its ratio, then normalize across the vocabulary. In our example, stopping now leads at 65.6%, ahead of *is* at 16.2%.
+**Construct the contrastive target.** Given the same user message and response prefix, we compute the frozen model’s next-token logits with the system prompt ($z_t^+$) and without it ($z_t^-$). Since the response has already been generated, two forward passes using teacher forcing are sufficient to compute both sets of logits at every token position in parallel.
 
-<ContrastFigure />
-
-Even a one-word answer takes more than one prediction. The model has to write “Seoul” and then decide to stop. With CAD, each step takes two forward passes, one with the system prompt and one without it. We also keep a separate KV cache for each version of the conversation. Could we do the comparison during training and teach the model to approximate the result in a single pass per token?
-
-## How CoSSy works
-
-We keep the whole sentence, “Seoul is the capital of South Korea.” That includes the *is* we wish the model had left out.
-
-Here’s what happens when we train on that sentence. At the position just after “Seoul,” a student initialized from the original model puts 25% probability on stopping. In our example, the contrastive target puts 65.6% there and only 16.2% on *is*. So we can train the student to put more weight on stopping, even though the next word in the training data is *is*.
-
-The trick is to use the sampled answer to decide *where to ask for a prediction*. We freeze the original model, sample one answer with the system prompt in place and save it. We can now ask what the model would predict after “Seoul,” after “Seoul is,” and so on. A single forward pass scores all those positions at once. The causal mask hides the rest of the sentence at each position.
-
-We run the frozen model once more on the same answer with the system prompt removed. At each position, we combine the two predictions just as we did above. A third pass gives us the student’s predictions. We update only the student, minimizing the reverse KL divergence from its predictions to the contrastive targets.
-
-**The student still reads the system prompt.** Imagine the same geography question in two apps. One produces answer keys. The other tutors students in full sentences. Just after “Seoul,” the question and the partial answer are identical. The system prompt tells the student which job it’s doing.
-
-Once training is over, we can discard the frozen model. The student answers with one forward pass per token and a single KV cache.
-
-<details>
-<summary>How the full vocabulary enters the loss</summary>
-
-Write $O_+$ for the odds of one token against another with the system prompt, and $O_-$ for the odds without it. Each unit of contrast strength $\beta$ multiplies the odds by the same factor, $O_+/O_-$.
+The difference $z_t^+ - z_t^-$ captures how the system prompt changes the model’s predictions. We amplify this difference to construct the target distribution $q_t$ at each position $t$.
 
 $$
-O_{\text{target}} = O_+ \left(\frac{O_+}{O_-}\right)^\beta .
+q_t = \operatorname{softmax}\!\big(z_t^+ + \beta(z_t^+ - z_t^-)\big)
 $$
 
-Let $s$ denote the system prompt, $u$ the user message and $h_t$ the first $t-1$ tokens of a cached response. The frozen model returns a vector of logits, one score per token in the vocabulary.
+Here, $\beta \geq 0$ controls the strength of the contrast. When $\beta=0$, the target distribution matches the student’s initial prediction, providing no learning signal. Increasing $\beta$ further favors tokens whose relative likelihood increases under the system prompt.
+
+In our example, the system prompt may increase the probability of stopping after “Paris” while leaving “is” as the most likely next token. Amplifying this difference can make stopping the most likely choice under the target distribution.
+
+<Demo client:load />
+
+**Train the student.** We initialize the student from the frozen model and train it to match the contrastive target distribution over the full vocabulary. The student receives the original system prompt, user message, and the same response prefix used to construct the target.
+
+For a response of $T$ tokens, we minimize the average reverse KL divergence between the student’s predictions $p_{\theta,t}$ and the contrastive targets $q_t$.
 
 $$
-\begin{aligned}
-z_t^+ &= z_0(s,u,h_t) \\
-z_t^- &= z_0(u,h_t)
-\end{aligned}
-$$
-
-Add a scaled copy of the difference to the original conditioned scores, then normalize.
-
-$$
-q_t = \operatorname{softmax}\!\left(z_t^+ + \beta(z_t^+ - z_t^-)\right)
-$$
-
-Take the ratio of any two entries of $q_t$ and the softmax normalizer cancels. That gives the odds equation above, even with a vocabulary of thousands of tokens. Other tokens can still outrank both candidates.
-
-We initialize the student from the frozen model. Write $p_{\theta,t}$ for its prediction given $s,u,h_t$. For a response of length $T$ we minimize the mean reverse KL divergence.
-
-$$
-\mathcal L(\theta)=\frac1T\sum_{t=1}^T
+\mathcal L = \frac{1}{T}\sum_{t=1}^T
 D_{\mathrm{KL}}(p_{\theta,t}\,\|\,q_t)
 $$
 
-At one position, let $p$ be the student distribution and $p^+,p^-$ the frozen model’s two distributions. Expanding the loss gives
+We average this loss across training examples and update only the student’s parameters. In the example above, the student can therefore learn to assign a higher probability to stopping after “Paris,” even though the sampled response continues with “is.”
 
-$$
-\begin{aligned}
-D_{\mathrm{KL}}(p\|q) &= D_{\mathrm{KL}}(p\|p^+) \\
-&\quad - \beta\,\mathbb E_{v\sim p}
-\left[\log\frac{p^+(v)}{p^-(v)}\right] \\
-&\quad + \log Z .
-\end{aligned}
-$$
+**Inference.** Once training is complete, we discard the frozen model. The trained student follows the provided system prompt using standard autoregressive decoding, requiring only one forward pass per token and a single KV cache.
 
-The first term penalizes drifting away from the original conditioned prediction. The second rewards tokens whose probability rose when the system prompt was present. The normalizer $Z$ depends only on the frozen predictions and $\beta$, so its gradient with respect to the student is zero.
+*See <a href={props.paper + '#page=4'}>Section 3.2</a> for the full training objective and <a href={props.paper + '#page=16'}>Algorithm 1</a> for the training procedure.*
 
-</details>
+## Experiments
 
-<details>
-<summary>How we trained the three models</summary>
+How well do models follow system prompts when we move contrastive guidance from decoding to training? We compare CoSSy with the original instruction-tuned model (Base), context-aware decoding (CAD), and six training baselines.
 
-<Figure number={1} previewRatio="1852 / 710" src="/images/overview.png" alt="The frozen model scores one saved answer with and without the system prompt. The student sees the prompt during training and inference." caption="The two branches on the teacher side are needed only during training. Open the figure to see the full diagram from the paper." />
+**Experimental setup.** We evaluate Qwen3-4B-Instruct-2507, Llama-3.2-3B-Instruct, and Qwen2.5-14B-Instruct. All training methods use the same 51,200 single-turn system–user pairs. For each model, we select the contrast strength $\beta$ separately for CoSSy and CAD on a fixed <a href={props.paper + '#page=19'}>20% development split</a> of Multifaceted-Bench. We reserve the remaining 80% for evaluation and keep the selected strengths fixed across all other benchmarks.
 
-For each system–user pair we sampled one response from the frozen model with the system prompt, at temperature 1.0 and top-p 0.95. The contrastive target never generated the saved answers. Once the student starts writing on its own, it can reach prefixes missing from this cache.
+**General adherence.** Multifaceted-Bench measures how well responses follow diverse system instructions and preferences on a scale of 1 to 5. CoSSy ranks first on each model, raising the overall mean from 3.72 to 4.03. The relative gains are **8.3% over Base** and **4.3% over Self-DPO**. Self-DPO, the strongest training baseline on average, learns from pairs of self-generated responses.
 
-We used 12,800 single-turn examples each from Multifaceted-Collection, SPML, SlimOrca and IH Rubrics Supplementary. One epoch of rank-16 LoRA training on those 51,200 examples took 1,600 updates at batch size 32. We needed no external response labels or preference pairs.
+**Constraints and conflicts.** In the Paris example, the model must obey a one-word limit even when the user asks for an explanation. We test these two challenges separately.
 
-We selected $\beta$ separately for each method and model on a fixed 20% development split of Multifaceted-Bench. In the order Qwen3-4B-Instruct-2507, Llama-3.2-3B-Instruct and Qwen2.5-14B-Instruct, we used 6, 6 and 2 for CoSSy, and 2, 1 and 1 for direct CAD. We kept those choices fixed for the other benchmarks.
+On IFBench, we move the output constraints into the system prompt and retain the <a href={props.paper + '#page=16'}>original verifiers</a>. Mean strict accuracy rises from 22.5% to 33.7%, a **49.7% relative gain** over Base. On IHEval, when user requests conflict with system rules, CoSSy improves rule-following accuracy over Base by **6.99 to 28.24 percentage points** across the three models.
 
-</details>
+<PaperResults paper={props.paper} />
 
-## Does CoSSy improve system-prompt adherence?
+**Does the training target matter?** Self-SFT and CoSSy use the <a href={props.paper + '#page=18'}>same sampled responses</a>. In our example, Self-SFT rewards the model for continuing with “is” after “Paris.” CoSSy can use that same sentence to teach the model to stop. On Qwen3-4B, IFBench Strict accuracy is 22.89% for Base, 23.67% for Self-SFT, and 36.00% for CoSSy. CoSSy also outperforms Self-SFT on the other two models.
 
-We trained two copies of each of three models on exactly the same 51,200 answers. One copy learned to reproduce the words the model had sampled (Self-SFT). The other learned from the contrast at each position (CoSSy). We also kept the original model and tried applying the contrast as it generated each token (direct CAD).
+**From single turns to conversations.** On Llama-3.2-3B, CAD leads CoSSy on IFBench Strict (31.67% vs. 28.67%). The ranking reverses on SysBench’s five-turn conversations, where CoSSy scores 15.27% on session-level adherence and CAD scores 13.84%. Despite training only on single-turn examples, CoSSy improves over Base on all three models. CAD falls below Base on both Qwen models.
 
-For the quiz app, we care about whether we can use the answer as written. [IFBench](https://openreview.net/pdf?id=rLTvq1qYn6#page=17) lets us ask a version of that question across 300 prompts. We moved each output constraint verbatim into the system message, leaving the task and source material in the user message. The original verifiers give strict credit only when the answer meets every constraint.
+**Safety.** On PurpleLlama, CoSSy reduces the success rate of prompt-injection attacks relative to Base on all three models, while CAD increases it. On StrongREJECT, CoSSy reduces harmfulness on Qwen2.5-14B but increases it on the other two models.
 
-<div class="table-scroll">
+**What makes the model’s own contrastive predictions useful as training targets, and what does the student learn from them?**
 
-| IFBench Strict | Qwen3-4B | Llama-3.2-3B | Qwen2.5-14B |
-|:---|---:|---:|---:|
-| Base | 22.89% | 19.56% | 25.11% |
-| Self-SFT | 23.67% | 19.00% | 27.33% |
-| Direct CAD | 30.67% | **31.67%** | 36.33% |
-| CoSSy | **36.00%** | 28.67% | **36.44%** |
+## Analysis
 
+### Does a stronger model make a better teacher?
+
+Qwen3-Next-80B-A3B-Instruct scores 36.67% on IFBench Strict, compared with 23.00% for Qwen3-4B. Can the smaller model learn to follow system prompts more reliably by matching the larger model’s next-token predictions?
+
+We train three copies of Qwen3-4B with the same response prefixes and reverse KL loss. Teacher KD uses the 80B model’s predictions with the system prompt. Teacher CAD amplifies the difference between its predictions with and without the prompt. CoSSy constructs the contrastive target using the original 4B model.
+
+<PaperTable
+  caption="Qwen3-4B students compared with Base and the 80B teacher"
+  columns={['Model or method', 'IFBench Strict', 'SysBench SSR']}
+  rows={[
+    ['Base', '23.00%', '36.44%'],
+    ['External Teacher', '36.67%', '46.28%'],
+    ['Teacher KD', '22.33%', '33.96%'],
+    ['Teacher CAD', '33.33%', '39.64%'],
+    ['CoSSy', '36.00%', '40.48%'],
+  ]}
+  highlight="CoSSy"
+/>
+
+*<a href={props.paper + '#page=7'}>Table 3</a>. Scores are from the first run of each method. SSR averages the fraction of turns completed successfully before the first failure in each conversation.*
+
+Teacher KD brings the student’s predictions <a href={props.paper + '#page=22'}>closer to the teacher’s</a> on training examples, yet the student scores below Base on both benchmarks. Switching to Teacher CAD raises IFBench Strict accuracy by **11 percentage points**. Both contrastive targets improve adherence, with CoSSy scoring highest among the three students.
+
+### What does CoSSy learn from the contrast?
+
+CoSSy makes Qwen3-4B more sensitive to the system prompt. But does training change its predictions in the intended direction?
+
+In our one-word example, the instruction should make stopping after “Paris” more likely relative to continuing with “is.” This shift can occur even if “is” remains the most likely token.
+
+We give each model identical prefixes from Base’s 300 IFBench responses. Where Base and CoSSy’s contrastive target favor different tokens, we check whether training increases the odds of the target’s choice relative to Base’s.
+
+Averaged across responses, CoSSy shifts the odds toward the target’s token at **81.4%** of these positions, compared with **49.1%** for Teacher KD (<a href={props.paper + '#page=7'}>Table 5</a>, <a href={props.paper + '#page=8'}>Figure 2</a>).
+
+This pattern extends to other likely tokens. CoSSy tends to favor tokens the system prompt makes more likely in Base and suppress those it makes less likely. We see this across <a href={props.paper + '#page=27'}>all three models on IFBench and SysBench</a>.
+
+### Does CoSSy learn a fixed contrast strength?
+
+We train Qwen3-4B with $\beta=6$ at every token position. Can a single CAD strength reproduce the student’s predictions during generation?
+
+Once the student has generated its IFBench responses using standard autoregressive decoding, we replay those responses. At each position, we vary $\beta$ in CAD to find the closest match to the student’s next-token distribution. We call the best-fitting $\beta$ the *effective contrast strength*.
+
+<div id="fig-3">
+  <Figure
+    number="3a"
+    src="/images/cossy-3a.png"
+    width={1588}
+    height={975}
+    alt="For training strengths of 2, 6 and 10, the distributions of effective strength overlap and peak well below their training values."
+    caption="Effective contrast strengths on Qwen3-4B’s IFBench responses. We include positions where CAD fits the student at least 0.02 nats better than Base, measured by Jensen–Shannon divergence."
+  />
+
+  Higher training strengths shift the distribution toward larger values, though effective strengths typically fall below the training value. They can vary considerably even within a single response.
+
+  In <a href={props.paper + '#page=8'}>Figure 3b</a>, the system prompt prohibits using any word more than twice. By token 27, CoSSy has already used “and” twice. Given the same prefix, Base assigns a **99.7%** probability to a third “and.” CoSSy ends the sentence with a period.
+
+  <Figure
+    number="3b"
+    src="/images/cossy-3b.png"
+    width={1970}
+    height={975}
+    alt="In an answer about water, CoSSy uses “and” at positions 17 and 24, then ends the sentence at position 28 after “balances fluids inside.”"
+    caption="Effective strength at each token in an IFBench-style example. Darker blue indicates stronger contrast. Gray marks positions below the fit threshold in Figure 3a."
+  />
 </div>
 
-*Mean strict accuracy over three training runs for Self-SFT and CoSSy, and three evaluations for Base and CAD. Qwen3-4B uses Instruct-2507. [Paper, Table 2](https://openreview.net/pdf?id=rLTvq1qYn6#page=6).*
+We measure the gap between Base and CoSSy by summing the Jensen–Shannon divergence across all positions. The best single CAD strength closes **19.7%** of this gap. Fitting a separate strength at each position closes **49.2%** (<a href={props.paper + '#page=30'}>Table 22</a>). This suggests that the contrast CoSSy learns varies with the response prefix.
 
-Look at the first column. Imitating Qwen3-4B’s own answers raised its score by 0.78 percentage points. Learning from the contrast on those same answers raised it by 13.11 points. CoSSy also gained 9.11 points over the original Llama model and 11.33 over Qwen2.5.
+*See <a href={props.paper + '#page=25'}>Appendix C.4</a> for the estimation procedure and <a href={props.paper + '#page=9'}>Section 4.3</a> for ablations and generalization beyond system prompts.*
 
-Direct CAD makes a good case for spending the extra computation at inference. It led on Llama and came within 0.11 points of CoSSy on Qwen2.5. What happens if we ask the model to stick to the same instructions for a whole conversation?
+## ConFiQA
 
-**How long does the rule hold?** Suppose a model follows the instructions for two turns, breaks them on the third and recovers on the fourth and fifth. On the SysBench session metric, it gets 2/5. The score counts the run of successful turns from the start of each of 500 five-turn conversations.
+## Skill Generalization
 
-Here, direct CAD fell below the original model on both Qwen checkpoints. CoSSy improved on all three, even though every training example ended after a single turn. Session scores rose from 33.53% to 36.84% on Qwen3-4B, from 11.69% to 15.27% on Llama and from 26.95% to 31.64% on Qwen2.5. You can [compare the models on each benchmark](/projects/cossy/#experiments).
+## Large Models
 
-<details>
-<summary>Which parts of training mattered?</summary>
+## Limitations
 
-**Giving the student the rule.** We kept the same targets but hid the system prompt from the student during training. We gave it back at evaluation. Across three runs, Qwen3-4B scored $25.33\pm7.05$ on IFBench Strict, compared with $36.00\pm0.67$ when it could read the prompt throughout. These are percentages with sample standard deviations ([Table 6](https://openreview.net/pdf?id=rLTvq1qYn6#page=9)).
+**Fixed response prefixes.** We generate the training responses once, before training begins. As the student learns, it may choose different tokens and encounter response prefixes that were absent from its training data. Generating fresh responses from the student during training, as in on-policy distillation, could reduce this mismatch at the cost of additional computation.
 
-**Choosing the loss.** What if we just trained on the single most likely token under the contrastive target? On Llama, that gave 31.78% on IFBench Strict. Matching the full distribution with forward KL gave 31.44%, and reverse KL gave 28.67%. On the SysBench session metric, the same three choices gave 11.79%, 11.75% and 15.27%. We used reverse KL because it gave the highest mean on all three SysBench metrics for each model in this comparison ([Table 23](https://openreview.net/pdf?id=rLTvq1qYn6#page=31)).
+**A single training strength.** Although the effective contrast strength varies across token positions during generation, we use a single value of $\beta$ per model to construct all training targets. On IFBench, models trained with different values of $\beta$ succeed on different subsets of prompts. This suggests that adapting the training strength to individual system prompts could further improve adherence.
 
-</details>
+**Dependence on the base model.** Because CoSSy amplifies the effect of the system prompt on the base model’s predictions, it can also reinforce undesirable behavior. On IHEval safety tasks with conflicting instructions, Qwen3-4B’s score drops from 19.44% to 12.72% after training, while Llama-3.2-3B and Qwen2.5-14B improve.
 
-## Do we need a stronger teacher?
+*See <a href={props.paper + '#page=30'}>Appendix C.5</a> for the sensitivity to contrast strength and <a href={props.paper + '#page=33'} title="Table 27. IHEval safety across models">Appendix C.8</a> for the safety analysis.*
 
-What if we could ask a model that follows the rules more often to teach the smaller one? Qwen3-Next-80B-A3B-Instruct scored 36.67% on IFBench Strict, well ahead of the 4B model we wanted to train.
-
-The two models share a tokenizer. That let us give the student the teacher’s entire distribution over the next token, including every alternative the teacher considered. We trained a second student on the same prefixes with the same system prompts and reverse KL loss. The only change was the target. We asked the 80B teacher for predictions both with and without the rule, and distilled its contrast.
-
-<div class="table-scroll">
-
-| Model or training target | IFBench Strict |
-|:---|---:|
-| Original 4B student | 23.00% |
-| 80B teacher itself | 36.67% |
-| 4B learning the teacher’s prediction | **22.33%** |
-| 4B learning the teacher’s contrast | **33.33%** |
-| 4B learning its own contrast | 36.00% |
-
-</div>
-
-*The highlighted rows use the same 80B teacher. This analysis uses the first run of each method, which is why the original student scores 23.00% here and 22.89% above. [Paper, Table 3](https://openreview.net/pdf?id=rLTvq1qYn6#page=7).*
-
-The first student scored 22.33%, slightly below where it started. Had it failed to learn from the teacher?
-
-On 400 training examples, the overlap between their top 20 tokens had increased from 60.6% to 63.9%. Across the full vocabulary, the Jensen–Shannon divergence between their predictions had fallen from 0.126 to 0.097. By both measures, the student had moved closer to the teacher.
-
-Then we took the system prompt away from both models. The divergence fell by [almost exactly the same amount](https://openreview.net/pdf?id=rLTvq1qYn6#page=22), from 0.125 to 0.097. The student had also become better at predicting how the teacher would write *in the absence of any rule*.
-
-With the same teacher, changing the target to the contrast raised the student’s score by 11 percentage points, to 33.33%. We got 36.00% from the 4B model’s own contrast. In this experiment, we could get useful supervision from a model that often broke the rule itself.
-
-<details>
-<summary>How we compared the two contrastive targets</summary>
-
-The same value of $\beta$ can produce very different changes in two models. We matched the average distance of each contrastive target from the initial 4B student on 400 training examples. At $\beta=3.26$ for the larger teacher and $\beta=6$ for CoSSy, both targets had a mean Jensen–Shannon divergence of 0.215 from Base. [Appendix C.2](https://openreview.net/pdf?id=rLTvq1qYn6#page=21) gives the calibration and teacher comparisons.
-
-</details>
-
-## What does CoSSy actually learn?
-
-So far we’ve looked at whole answers. I want to go back to a single decision, like the one after “Seoul,” where we can see exactly what the model would have to change. This time we can use a prediction we measured.
-
-The user asks why water is important for the body. The system allows each word to appear at most twice. By the time CoSSy writes “inside,” it’s already used *and* twice, at tokens 17 and 24. What should come next?
-
-If we ask the original model to answer from scratch, it might open with “Your body needs water.” We’d be counting words in a different sentence. To compare the same decision, we gave it the first 27 tokens of CoSSy’s answer, along with the same question and rule.
-
-<TokenReplay />
-
-The original Qwen3-4B gave a third *and* a 99.7% chance. CoSSy ended the sentence with a period. How could we have learned that from a model so confident in the wrong word?
-
-### How much can we infer from 99.7%?
-
-[Figure 3b](https://openreview.net/pdf?id=rLTvq1qYn6#page=8) gives us the probability of *and* with the rule in place. We still need to know how much of the remaining 0.3% went to the period, and what the model would have predicted without the rule.
-
-Try a vocabulary with just those two tokens. Give the period the entire remaining 0.3%. Set the contrast strength to zero and switch between the options below. Every setting gives the same prediction. Now turn the strength up to six, the value we used to train Qwen3-4B.
-
-<ContrastExperiment client:load />
-
-Suppose the period had a 0.1% chance without the rule. Adding the rule roughly triples its odds against *and*. After amplification, the period wins with 68.9%. Change that starting probability by just one chance in a thousand, to 0.2%, and the period gets only 3.3%.
-
-Both calculations fit the 99.7% we observed. We know which token the trained student wrote. We can’t reconstruct the training target for that position from the figure alone.
-
-<details>
-<summary>When can the period overtake “and”?</summary>
-
-Taking 99.7% as exact for this calculation, the period starts with odds of at most 3 to 997 against *and*. At $\beta=6$ the rule must multiply the odds by a factor of at least $(997/3)^{1/6}$ (about 2.63) to draw level. If other tokens share the remaining 0.3%, the threshold is higher.
-
-</details>
-
-### How often did the odds move?
-
-For a broader test we replayed the original Qwen3-4B’s greedy IFBench answers. We looked only at positions where the original model and its contrastive target preferred different tokens. Did training raise the odds of the target’s choice relative to the original model’s choice?
-
-For CoSSy, the answer was yes [81.4% of the time](https://openreview.net/pdf?id=rLTvq1qYn6#page=7). Learning the 80B teacher’s contrast gave 72.6%, and ordinary distillation from that teacher gave 49.1%. We computed the fraction for each answer and then averaged.
-
-Even a tiny increase counts. In the two-token example the odds of a period could double and still leave *and* comfortably ahead. Across *all* positions, including those where the original model and the target agreed, CoSSy changed the top prediction [24.2% of the time](https://openreview.net/pdf?id=rLTvq1qYn6#page=25). Neither number measures the fraction of errors corrected.
-
-<details>
-<summary>Did the student learn a fixed contrast strength?</summary>
-
-We first measured how much each model’s predictions changed when we removed the system prompt. On the same IFBench prefixes, mean Jensen–Shannon divergence (JSD) rose from 0.090 for Base to 0.217 for CoSSy. Ordinary distillation from the larger teacher gave 0.086. [Table 5](https://openreview.net/pdf?id=rLTvq1qYn6#page=7) reports these first-run comparisons.
-
-Qwen3-4B trained with $\beta=6$. To see how well a single strength describes the resulting student, we took CoSSy’s own IFBench responses and fit a strength at each position. We chose the value that made the frozen model’s contrastive distribution closest to the student’s prediction.
-
-$$
-\beta_t^{\mathrm{eff}} =
-\arg\min_{b\in\mathcal B}
-\operatorname{JSD}(p_{\theta,t}^{+},q_t(b))
-$$
-
-We searched from 0 to 12 in steps of 0.25. Where every candidate gives essentially the same prediction, the winning value tells us very little. We kept positions where the best fit reduced JSD by at least 0.02 nats relative to $q_t(0)$. Only 17.9% of positions qualified. Their median fitted strength was 1.75. On Base responses, 22.5% qualified and the median was 2.00 ([Figure 7](https://openreview.net/pdf?id=rLTvq1qYn6#page=28)).
-
-Across *all* positions on CoSSy’s responses, the best fixed strength reduced summed JSD to the student by 19.7% relative to $q_t(0)$. A separate strength at each position reduced it by 49.2% ([Table 22](https://openreview.net/pdf?id=rLTvq1qYn6#page=30)). This second fit has far more freedom and still leaves over half the divergence unexplained. Both fits use the same examples for fitting and evaluation. They can’t tell us whether the network actually computes a strength internally.
-
-</details>
-
-## Discussion
-
-Imagine that the answer we saved for training contained a third *and*. The target at that position could favor a period. Move one token forward in the training data, though, and the model is looking at a sentence that ends in *and*. We never get to ask how it would start the next sentence after its own correction.
-
-That’s the tradeoff we make by saving one response per prompt. We can score every position in parallel, but as the student changes, it can start writing answers that take it to places the frozen model never visited.
-
-### What the verifier misses
-
-In [one IFBench example](https://openreview.net/pdf?id=rLTvq1qYn6#page=36), a user asks about the political climate in the time of Copernicus. The system requires 81 to 93 words and the word *cactiform* in the fourth sentence. Both models put the keyword in place. The original runs to 112 words. CoSSy comes in at 85 and passes.
-
-Here’s its fourth sentence.
-
-> cactiform structures in flora were not relevant then, but cactiform growth patterns later inspired botanical studies.
-
-I would cut that sentence from an answer about Copernicus. The verifier would fail my edit.
-
-There’s also a risk in amplifying whatever shift the prompt induces. If the shift points in the wrong direction, we can reinforce the mistake. On IHEval safety tasks with conflicting instructions, Qwen3-4B’s score [fell from 19.44% to 12.72%](https://openreview.net/pdf?id=rLTvq1qYn6#page=33). The other two models improved on that split.
-
-### What carries over to a new task?
-
-Consider a question about a passage that contradicts something the model knows. If we want an answer grounded in the passage, we can ask how the model’s prediction changes when we take the passage away. That gives us a way to train on another kind of context.
-
-We tried this on [ConFiQA](https://openreview.net/pdf?id=rLTvq1qYn6#page=10). We trained each model on 13,500 examples and evaluated it on 4,500 more. Averaged over the three models, the share of answers consistent with the passage rose from 42.49% to 49.24%. Exact matches to the context-faithful answer rose from 39.32% to 41.12%.
-
-It’s worth distinguishing two results here. On SysBench, the very same students we trained on single turns followed instructions better across a conversation. On ConFiQA, we reused the training procedure and trained new students for that task. How far a single trained model can carry that behavior is still an open question.
-
-## Conclusion
-
-Go back to the geography quiz and change one line in the system prompt. “Answer in exactly one word” becomes “Answer in a complete sentence.” Suddenly *is* is a perfectly good way to continue after “Seoul.”
-
-A training set made up of one-word answers could teach the model to stop. We wanted it to learn *when* to stop. Even when the model writes the same sentence either way, we can look at how the instruction changed its predictions. CoSSy gives the student a chance to learn from that difference.
-
-The harder question is which changes we want to encourage. I’d keep the one-word answer in the quiz. I’d still cut the sentence about cacti.
-
-### Citation & Acknowledgments
-
-This post is based on [Following by Contrasting: Contrastive Self-Distillation for System-Prompt Adherence](https://openreview.net/forum?id=rLTvq1qYn6), joint work with Dongseok Lee and Jaehyung Kim. Dongseok and I contributed equally. The [project page](/projects/cossy/) collects the paper, results and BibTeX. All model measurements come from the paper. The probabilities in the Seoul example and the two-token calculation are illustrative.
+*The [CoSSy paper](/projects/cossy/) is joint work with Dongseok Lee and Jaehyung Kim. Dongseok and I contributed equally.*

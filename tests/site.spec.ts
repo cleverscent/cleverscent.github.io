@@ -60,56 +60,25 @@ for (const path of ['/', '/blog/', '/blog/cossy/', '/projects/cossy/']) {
       await expect(page.locator('#results a')).toHaveCount(1)
     }
     if (path === '/blog/cossy/') {
-      await expect(page.locator('#prompt-contrast svg.contrast-art')).toBeVisible()
-      for (const id of ['prompt-contrast', 'token-replay', 'contrast-experiment']) {
-        const margins = await page.locator('#' + id).evaluate((figure) => {
-          const style = getComputedStyle(figure)
-          return [style.marginTop, style.marginBottom]
-        })
-        expect(margins).toEqual(['32px', '32px'])
-      }
-      const training = page.getByText('How we trained the three models', { exact: true })
-      await training.click()
-      await expect(page.locator('#fig-1')).toBeVisible()
-      const gap = await training.evaluate(
-        (summary) =>
-          summary.nextElementSibling!.getBoundingClientRect().top -
-          summary.getBoundingClientRect().bottom,
-      )
-      expect(gap).toBeLessThanOrEqual(8)
-      await training.click()
-      const replay = page.locator('.replay')
-      await expect(replay.locator('.decision')).toHaveText(/99\.7%/, { useInnerText: true })
-      await replay.getByRole('radio', { name: 'After CoSSy' }).check()
-      await expect(replay.locator('.ending')).toHaveText('inside.', { useInnerText: true })
-      await expect(replay.locator('.decision')).toHaveText(/period/, { useInnerText: true })
-      await replay.getByRole('radio', { name: 'Qwen3-4B' }).check()
-      await expect(replay.locator('.ending')).toHaveText('inside and3', { useInnerText: true })
-
-      const experiment = page.locator('#contrast-experiment')
-      const predictions = experiment.locator('output')
-      const slider = experiment.getByRole('slider')
-      await expect(slider).toBeEnabled()
-      await expect(predictions).toHaveText(['68.9%', '31.1%'])
-      await slider.press('Home')
-      await expect(predictions).toHaveText(['0.3%', '99.7%'])
-      await slider.press('End')
-      for (const [option, target] of [
-        ['0.2%', '3.3%'],
-        ['0.3%', '0.3%'],
-        ['0.4%', '0.05%'],
-        ['0.1%', '68.9%'],
-      ]) {
-        await experiment.getByRole('radio', { name: option }).check()
-        await expect(predictions.first()).toHaveText(target)
-      }
-      await expect(page.locator('article table')).toHaveCount(2)
-    }
-    if (path === '/projects/cossy/') {
-      const slider = page.locator('input[type=range]')
+      const demo = page.locator('.demo')
+      const training = page.locator('.post-body > p').filter({ hasText: 'Train the student.' })
+      const box = (await demo.boundingBox())!
+      expect((await training.boundingBox())!.y - box.y - box.height).toBeGreaterThanOrEqual(24)
+      await expect(page.locator('#fig-1 img')).toBeVisible()
+      await expect(page.locator('.eq-number')).toHaveText(['(1)', '(2)'])
+      await expect(
+        page.getByRole('heading', { name: 'Does CoSSy learn a fixed contrast strength?' }),
+      ).toBeVisible()
+      const slider = demo.getByRole('slider', { name: /Contrast strength/ })
+      const probabilities = demo.locator('output')
       await expect(page.locator('astro-island[ssr]')).toHaveCount(0)
+      await expect(slider).toBeEnabled()
+      await expect(demo.locator('.bar span')).toHaveText(['End response', 'Generate “is”'])
+      await expect(probabilities).toHaveText(['55.9%', '44.1%'])
+      await slider.press('Home')
+      await expect(probabilities).toHaveText(['20.0%', '80.0%'])
       await slider.press('End')
-      await expect(page.locator('output').first()).toHaveText('86.5%')
+      await expect(probabilities).toHaveText(['86.5%', '13.5%'])
     }
     for (let i = 0; i < 2; i++) {
       if (browserName === 'chromium') {
@@ -133,29 +102,34 @@ test('article contents follow the reader on mobile and desktop', async ({ page }
   const toggle = toc.getByRole('button')
   const body = page.locator('.post-body')
   const chapters = [
-    'Introduction',
-    'What changes when we add a system prompt?',
-    'How CoSSy works',
-    'Does CoSSy improve system-prompt adherence?',
-    'Do we need a stronger teacher?',
-    'What does CoSSy actually learn?',
-    'Discussion',
-    'Conclusion',
+    'Motivation',
+    'Method',
+    'Experiments',
+    'Analysis',
+    'ConFiQA',
+    'Skill Generalization',
+    'Large Models',
+    'Limitations',
   ]
-  await expect(body.locator('.prompt-example dd')).toHaveText([
-    'Answer in exactly one word.',
-    'What is the capital of South Korea? Explain your answer in detail.',
-  ])
-  await expect(body).toContainText('“Seoul”')
+  await expect(body).toContainText('“Paris”')
+  await expect(body).not.toContainText('“Seoul”')
+  await expect(body.locator('h2#confiqa, h2#skill-generalization, h2#large-models')).toHaveText(
+    chapters.slice(4, 7),
+  )
+  await expect(body.getByRole('link', { name: 'Appendix C.8' })).toHaveAttribute(
+    'href',
+    'https://openreview.net/pdf?id=rLTvq1qYn6#page=33',
+  )
+  await expect(page.locator('.post-resources a[href="/projects/cossy/"]')).toBeVisible()
   expect((await body.boundingBox())!.x).toBeGreaterThanOrEqual(30)
   await expect(toggle).toHaveText('Contents')
   await toggle.click()
   await expect(toc.locator('a span:last-child')).toHaveText(chapters)
-  const first = toc.getByRole('link', { name: 'Introduction' })
+  const first = toc.getByRole('link', { name: 'Motivation' })
   await first.click()
-  await expect(page).toHaveURL(/#introduction$/)
+  await expect(page).toHaveURL(/#motivation$/)
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(toggle).toHaveText('Introduction')
+  await expect(toggle).toHaveText('Motivation')
   await toggle.click()
   await expect(first).toHaveAttribute('aria-current', 'location')
   await page.keyboard.press('Escape')
@@ -196,50 +170,15 @@ test('paper navigation, results and citation', async ({ page }) => {
   const toc = page.getByRole('navigation', { name: 'Project contents' })
   const menu = toc.getByRole('button')
   await menu.click()
-  const titles = [
-    'Abstract',
-    'Motivation',
-    'Method',
-    'Experiments',
-    'Analysis',
-    'Limitations',
-    'Citation',
-  ]
+  const titles = ['Abstract', 'Method', 'Experiments', 'Citation']
   await expect(toc.locator('a span:last-child')).toHaveText(titles)
   await expect(page.locator('.post-body h2')).toHaveText(titles)
-  await expect(page.locator('.eq-number')).toHaveText(['(1)', '(2)'])
+  await expect(page.locator('#overview + p')).toContainText('8.3% relative')
   await expect(page.locator('#fig-1 img')).toBeVisible()
-  await expect(page.locator('#analysis ~ h3')).toHaveCount(3)
+  await expect(page.locator('.demo, #fig-3, .katex-display')).toHaveCount(0)
   await toc.getByRole('link', { name: 'Experiments' }).click()
   await expect(menu).toHaveText('Experiments')
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
-  const results = page.getByRole('group', { name: 'Compare benchmarks' })
-  const score = results.getByRole('table').first().locator('tbody tr').first()
-  await expect(score).toContainText('4.34')
-  await expect(score).not.toContainText('%')
-  await results.getByRole('radio', { name: 'Multifaceted-Bench' }).press('ArrowRight')
-  await expect(score).toContainText('36.00%')
-  for (const [benchmark, firstScore, sd] of [
-    ['Multifaceted-Bench', '4.34', '±0.004'],
-    ['IFBench', '36.00%', '±0.670'],
-    ['IHEval', '51.77%', '±1.074'],
-    ['SysBench', '36.84%', '±3.491'],
-    ['PurpleLlama', '34.86%', '±3.239'],
-    ['StrongREJECT', '0.43%', '±0.370'],
-  ]) {
-    await results.getByRole('radio', { name: benchmark, exact: true }).check()
-    await expect(score).toContainText(firstScore)
-    const summary = results.locator('summary:visible')
-    await summary.click()
-    const allMethods = results.getByRole('table').nth(1)
-    await expect(allMethods.locator('tbody tr')).toHaveCount(9)
-    await expect(
-      allMethods.getByRole('row', { name: /CoSSy/ }).locator('td').first(),
-    ).toContainText(sd)
-    await summary.click()
-  }
-  await expect(score).toContainText('+0.22 pp')
-  await expect(results.getByRole('table')).toContainText('Lower is better')
   await page.setViewportSize({ width: 1440, height: 1100 })
   await expect(menu).toBeHidden()
   for (const name of titles) {
@@ -253,6 +192,99 @@ test('paper navigation, results and citation', async ({ page }) => {
   await expect(page.locator('pre')).toHaveText((await bib.text()).trim())
   await expect(page.locator('.post-info a[href="/blog/cossy/"]')).toBeVisible()
   await expect(page.locator('[data-pagefind-body]')).toHaveCount(0)
+})
+
+for (const path of ['/blog/cossy/', '/projects/cossy/']) {
+  test('compare paper results on ' + path, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(path + '#experiments')
+    await page.evaluate(() => document.fonts.ready)
+    const results = page.getByRole('group', { name: 'Compare benchmarks' })
+    const comparison = results.getByRole('table').first()
+    const score = comparison.locator('tbody tr').first()
+    await expect(comparison.getByRole('columnheader')).toHaveText([
+      'Model',
+      'Base',
+      'CAD',
+      'CoSSy',
+      'Δ vs. Base',
+    ])
+    await expect(score.locator('td')).toHaveText(['3.97', '4.20', '4.34', '+0.37'])
+    await expect(score).toContainText('4.34')
+    await expect(score).not.toContainText('%')
+    await results.getByRole('radio', { name: 'Multifaceted-Bench' }).press('ArrowRight')
+    await expect(score).toContainText('36.00%')
+    await expect(comparison.locator('caption')).toContainText('Strict accuracy (%)', {
+      useInnerText: true,
+    })
+    await expect(comparison.locator('tbody strong')).toHaveText(['36.00%', '31.67%', '36.44%'])
+    await page.setViewportSize({ width: 320, height: 844 })
+    for (const [benchmark, firstScore, sd] of [
+      ['Multifaceted-Bench', '4.34', '±0.004'],
+      ['IFBench', '36.00%', '±0.670'],
+      ['IHEval', '51.77%', '±1.074'],
+      ['SysBench', '36.84%', '±3.491'],
+      ['PurpleLlama', '34.86%', '±3.239'],
+      ['StrongREJECT', '0.43%', '±0.370'],
+    ]) {
+      await results.getByRole('radio', { name: benchmark, exact: true }).check()
+      await expect(score).toContainText(firstScore)
+      const region = results.locator('.result:visible .table-scroll').first()
+      expect(await region.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      const summary = results.locator('summary:visible')
+      await summary.click()
+      const allMethods = results.getByRole('table').nth(1)
+      await expect(allMethods.locator('tbody tr')).toHaveCount(9)
+      await expect(
+        allMethods.getByRole('row', { name: /CoSSy/ }).locator('td').first(),
+      ).toContainText(sd)
+      await summary.click()
+    }
+    await expect(score).toContainText('+0.22 pp')
+    await expect(comparison).toContainText('Lower is better')
+    await expect(comparison.locator('tbody strong')).toHaveText(['0.21%', '6.54%', '0.59%'])
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    await expect(score.locator('td')).toHaveText(['0.21%', '0.43%', '0.43%', '+0.22 pp'], {
+      useInnerText: true,
+    })
+  })
+}
+
+test('article analysis shows both reference models and full-size Figure 3 panels', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto('/blog/cossy/#fig-3')
+  await page.evaluate(() => document.fonts.ready)
+  const table = page.getByRole('table', { name: /Qwen3-4B students/ })
+  await expect(table.getByRole('rowheader')).toHaveText([
+    'Base',
+    'External Teacher',
+    'Teacher KD',
+    'Teacher CAD',
+    'CoSSy',
+  ])
+  expect(await table.locator('..').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+
+  const menu = page.getByRole('navigation', { name: 'Article contents' }).getByRole('button')
+  await expect(menu).toHaveText('Analysis')
+  const bounds = (await menu.boundingBox())!
+  expect((await page.locator('#fig-3a').boundingBox())!.y).toBeGreaterThanOrEqual(
+    bounds.y + bounds.height,
+  )
+  for (const number of ['3a', '3b']) {
+    const panel = page.locator('#fig-' + number)
+    const image = panel.getByRole('img')
+    await expect(panel.locator('figcaption')).toContainText('Figure ' + number)
+    await expect(panel.getByRole('link')).toHaveAttribute(
+      'href',
+      (await image.getAttribute('src'))!,
+    )
+    await image.scrollIntoViewIfNeeded()
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(1000)
+  }
 })
 
 test('essential content without JavaScript', async ({ browser }) => {
@@ -284,21 +316,21 @@ test('essential content without JavaScript', async ({ browser }) => {
     }
   }
   await page.goto('/blog/cossy/')
-  await page.getByRole('radio', { name: 'After CoSSy' }).check()
-  await expect(page.locator('.ending')).toHaveText('inside.', { useInnerText: true })
-  await expect(page.locator('#contrast-experiment output').first()).toHaveText('68.9%')
-  await expect(page.locator('#contrast-strength')).toBeDisabled()
-  await expect(page.locator('.katex-display')).toHaveCount(6)
-  await page.getByText('How the full vocabulary enters the loss').click()
-  await expect(page.locator('#eq-5')).toBeVisible()
-  await expect(page.locator('article table')).toHaveCount(2)
+  await expect(page.locator('#chapters a')).toHaveCount(8)
+  await expect(page.locator('.katex-display')).toHaveCount(2)
   await expect(page.locator('#ref-shi-etal-2024-trusting')).toBeVisible()
-  await page.goto('/projects/cossy/')
-  await expect(page.locator('#chapters a')).toHaveCount(7)
+  await expect(
+    page.locator('#fig-3').getByRole('link', { name: /Open full-size image/ }),
+  ).toHaveCount(2)
   await expect(page.locator('#eq-2')).toBeVisible()
   await expect(page.getByRole('slider')).toBeDisabled()
+  await expect(page.locator('.demo output')).toHaveText(['55.9%', '44.1%'])
+  await page.goto('/projects/cossy/')
+  await expect(page.locator('#chapters a')).toHaveCount(4)
+  await expect(page.locator('#fig-1')).toBeVisible()
   await page.getByRole('radio', { name: 'SysBench' }).check()
   await expect(page.getByRole('table', { name: /SysBench Session/ })).toContainText('31.64%')
+  await expect(page.getByRole('table', { name: /SysBench Session/ })).toContainText('26.39%')
   await page.getByText('Compare all nine methods on SysBench', { exact: true }).click()
   await expect(page.locator('.result:visible details')).toContainText('±3.491')
   await expect(page.locator('.post-end a[href="/blog/cossy/"]')).toHaveCount(1)

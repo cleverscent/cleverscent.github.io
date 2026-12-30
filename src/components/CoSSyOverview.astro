@@ -1,0 +1,12 @@
+---
+import Figure from './Figure.astro'
+---
+
+<Figure
+  number={1}
+  src="/images/overview.png"
+  width={1852}
+  height={1016}
+  alt="A frozen model scores the same partial answer with and without a system prompt. A student learns from the contrast and answers using the original prompt."
+  caption="Overview of CoSSy. A frozen model compares its predictions with and without the system prompt to construct a contrastive target distribution. The student learns to match this distribution and uses standard autoregressive decoding at inference time."
+/>

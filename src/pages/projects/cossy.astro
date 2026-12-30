@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { getEntry, render } from 'astro:content'
 import Base from '../../layouts/Base.astro'
 import Reading from '../../layouts/Reading.astro'
-import 'katex/dist/katex.min.css'
 import Links from '../../components/Links.astro'
 import { posts } from '../../data'
 
@@ -81,8 +80,8 @@ const schema = {
     <footer class="post-end">
       <h3>Related writing</h3>
       <p>
-        <a href={p.links.Blog}>Read the CoSSy explainer</a> for a worked example of how a one-word
-        rule changes the model’s decision to stop.
+        <a href={p.links.Blog}>Read the CoSSy explainer</a> for an interactive example, the
+        training objective and a closer look at what the student learns.
       </p>
       {followUps.map(({ id, data }) => (
         <p>

@@ -3,8 +3,9 @@ interface Props {
   caption: string
   columns: string[]
   rows: string[][]
+  highlight?: string
 }
-const { caption, columns, rows } = Astro.props
+const { caption, columns, rows, highlight } = Astro.props
 ---
 
 <div class="table-scroll">
@@ -19,7 +20,7 @@ const { caption, columns, rows } = Astro.props
     </thead>
     <tbody>
       {rows.map(([label, ...values]) => (
-        <tr>
+        <tr class:list={{ highlighted: label === highlight }}>
           <th scope="row">{label}</th>
           {values.map((value) => (
             <td>{value}</td>
@@ -29,3 +30,13 @@ const { caption, columns, rows } = Astro.props
     </tbody>
   </table>
 </div>
+
+<style>
+  tbody tr:last-child th {
+    border-bottom: none;
+  }
+  .highlighted :is(th, td) {
+    font-weight: 650;
+    color: var(--accent);
+  }
+</style>
